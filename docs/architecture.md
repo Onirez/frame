@@ -18,12 +18,12 @@ Python standard (`ThreadingHTTPServer`), un seul fichier. Dépendance requise : 
 | `POST /api/connect`, `/api/disconnect` | enregistre / supprime la session X |
 | `POST /api/login`, `/api/lock` | mot de passe du mode téléphone : déverrouille / verrouille l'appareil (cookie `frame_auth`) |
 | `POST /api/download` | ajoute un lien à la file (401 si non connecté) |
-| `GET /api/queue`, `POST /api/queue-remove`, `/api/queue-clear` | file d'attente |
+| `GET /api/queue`, `POST /api/queue-remove`, `/api/queue-clear`, `/api/queue-control` | file d’attente ; pause, reprise et arrêt du téléchargement en cours |
 | `GET /api/status?id=…` | état d'un téléchargement (message, médias, octets, durée) |
 | `POST /api/delete`, `/api/delete-archive` | déplace vers `.trash` (409 si un fichier est utilisé ailleurs ; la réponse indique `busy` pour les fichiers restés en place) |
 | autres chemins | interface (`web/`) ou médias (`library/`), avec requêtes *Range* pour les vidéos |
 
-- **File d'attente** : liste FIFO + condition variable, un seul téléchargement à la fois, 10 s de pause entre deux comptes.
+- **File d'attente** : liste FIFO + condition variable, un seul téléchargement à la fois, 10 s de pause entre deux comptes. Pause et arrêt passent par `DownloadControl`, consulté avant chaque média, pendant chaque transfert et pendant les attentes ; un arrêt garde les fichiers déjà reçus.
 - **Limites de débit** : un handler de log sur le logger `twitter` de gallery-dl repère « Waiting for… » et met le message à jour.
 - **Nom des médias** : gallery-dl écrit `{tweet_id}_{num}_@{auteur}_{date:%Y-%m-%d}.{ext}` ; les anciens `<id>_<n°>.<ext>` d'un compte sont renommés avant le téléchargement (`adopt_legacy_names`) pour ne pas être retéléchargés. L'interface lit l'identifiant en tête de nom pour trier.
 - **Miniatures** : `make_thumbnail` produit un JPEG (480×600 max, orientation EXIF appliquée) par média, dans `thumbs/`, clé = chemin + taille + date. Au plus 2 en parallèle ; un échec est retenu 10 min pour ne pas refaire le travail à chaque affichage ; la miniature part avec le média à la corbeille et les anciennes (30 jours) sont purgées au démarrage.

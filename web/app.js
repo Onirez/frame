@@ -980,7 +980,7 @@ async function refreshQueue() {
       queueState.seen.add(job.id);
       if (queueState.ready) {
         finishedNow += 1;
-        showToast(job.state === "done" ? `${job.source} : ${job.files || 0} média(s) prêt(s)` : `${job.source} : échec`);
+        showToast(job.stopped ? `${job.source} : arrêté, ${job.files || 0} média(s) conservé(s)` : job.state === "done" ? `${job.source} : ${job.files || 0} média(s) prêt(s)` : `${job.source} : échec`);
       }
     }
   });
@@ -1001,29 +1001,49 @@ function fitQueue() {
 }
 window.addEventListener("resize", fitQueue);
 
+const CONTROL_ICONS = {
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  resume: '<path d="M8 5l11 7-11 7z"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+};
+
+function runningControls(job) {
+  const button = (action, label) => `<button type="button" class="queue-remove" data-queue-control="${action}" data-queue-id="${escapeHtml(job.id)}" aria-label="${label}" title="${label}"${job.stopping ? " disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${CONTROL_ICONS[action]}</svg></button>`;
+  return `<span class="queue-controls">${job.suspended ? button("resume", "Reprendre") : button("pause", "Mettre en pause")}${button("stop", "Arrêter")}</span>`;
+}
+
 function renderQueue() {
   const box = $("#queue");
   const jobs = queueState.jobs;
   box.hidden = jobs.length === 0;
   if (!jobs.length) { box.innerHTML = ""; return; }
+  if (box.querySelector("button:active")) return;  // refaire la liste sous le doigt ferait perdre le clic
   const waiting = jobs.filter((job) => job.state === "queued").length;
   const active = jobs.filter((job) => job.state === "running").length;
   const finished = jobs.filter((job) => job.state === "done" || job.state === "error").length;
   const title = active + waiting ? `File d’attente · ${active + waiting}` : "Téléchargements terminés";
   const scrolled = box.querySelector(".queue-list")?.scrollTop || 0;  // la liste est refaite chaque seconde
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset : {};
   box.innerHTML = `
     <div class="queue-head"><span>${title}</span>${finished ? '<button type="button" class="queue-clear" data-queue-clear>Vider</button>' : ""}</div>
     <ul class="queue-list">${jobs.map((job) => {
       const stats = job.state === "running"
         ? `<span class="queue-stats"><b>${Number(job.files || 0)} média${Number(job.files || 0) > 1 ? "s" : ""}</b><b>${escapeHtml(formatBytes(Number(job.bytes || 0)).replace(/^ZIP$/, "0 Ko"))}</b><b>${escapeHtml(formatDuration(Number(job.elapsed || 0)))}</b></span>`
         : job.state === "done" ? `<span class="queue-stats"><b>${Number(job.files || 0)} média${Number(job.files || 0) > 1 ? "s" : ""}</b></span>` : "";
-      const note = job.state === "queued" && !job.paused ? `En attente · n°${job.position || 1}` : job.message || "";
-      const action = job.state === "running" ? "" : `<button type="button" class="queue-remove" data-queue-remove="${escapeHtml(job.id)}" aria-label="${job.state === "queued" ? "Retirer de la file" : "Masquer"}" title="${job.state === "queued" ? "Retirer de la file" : "Masquer"}">×</button>`;
-      return `<li class="queue-item is-${job.state}${job.waiting ? " is-waiting" : ""}"><span class="queue-status" aria-hidden="true"></span><div class="queue-main"><b>${escapeHtml(job.source || "Téléchargement")}</b><small>${escapeHtml(note)}</small></div>${stats}${action}</li>`;
+      const note = job.state === "queued" && !job.paused ? `En attente · n°${job.position || 1}`
+        : job.stopping ? "Arrêt en cours…" : job.suspended ? "En pause" : job.message || "";
+      const action = job.state === "running" ? runningControls(job) : `<button type="button" class="queue-remove" data-queue-remove="${escapeHtml(job.id)}" aria-label="${job.state === "queued" ? "Retirer de la file" : "Masquer"}" title="${job.state === "queued" ? "Retirer de la file" : "Masquer"}">×</button>`;
+      return `<li class="queue-item is-${job.state}${job.waiting && !job.suspended ? " is-waiting" : ""}${job.suspended ? " is-suspended" : ""}"><span class="queue-status" aria-hidden="true"></span><div class="queue-main"><b>${escapeHtml(job.source || "Téléchargement")}</b><small>${escapeHtml(note)}</small></div>${stats}${action}</li>`;
     }).join("")}</ul>`;
   fitQueue();
   box.querySelector(".queue-list").scrollTop = scrolled;  // sinon elle remonterait toute seule pendant qu'on la parcourt
   syncSpinners(box);
+  // le rendu remplace les boutons : on rend le focus clavier à celui qui l'avait
+  if (focused.queueControl) {
+    const action = { pause: "resume", resume: "pause", stop: "stop" }[focused.queueControl];
+    const same = box.querySelector(`[data-queue-control="${focused.queueControl}"]`) || box.querySelector(`[data-queue-control="${action}"]`);
+    same?.focus({ preventScroll: true });
+  }
 }
 
 // La file est reconstruite à chaque actualisation (chaque seconde) : sans précaution, chaque loader repartirait de zéro
@@ -1038,12 +1058,15 @@ function syncSpinners(root) {
 $("#queue").addEventListener("click", async (event) => {
   const remove = event.target.closest("[data-queue-remove]");
   const clear = event.target.closest("[data-queue-clear]");
-  if (!remove && !clear) return;
+  const control = event.target.closest("[data-queue-control]");
+  if (!remove && !clear && !control) return;
+  const [route, body] = control ? ["./api/queue-control", { id: control.dataset.queueId, action: control.dataset.queueControl }]
+    : remove ? ["./api/queue-remove", { id: remove.dataset.queueRemove }] : ["./api/queue-clear", {}];
   try {
-    const response = await fetch(remove ? "./api/queue-remove" : "./api/queue-clear", {
+    const response = await fetch(route, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(remove ? { id: remove.dataset.queueRemove } : {}),
+      body: JSON.stringify(body),
     });
     if (!response.ok) showToast((await response.json()).message || "Action impossible");
   } catch (error) {

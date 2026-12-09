@@ -937,6 +937,7 @@ def queue_worker() -> None:
                 job["paused"] = False
                 job["message"] = "Préparation du téléchargement…"
                 source = job["_source"]
+                controls[job_id] = DownloadControl()  # créé ici : les boutons répondent dès que l'état est « running »
         if remaining > 0:
             time.sleep(min(1.0, remaining))
             continue
@@ -944,6 +945,7 @@ def queue_worker() -> None:
             run_download(job_id, source)
         finally:
             with jobs_lock:
+                controls.pop(job_id, None)
                 if source.get("kind") == "account":
                     last_account_end = time.time()
                 if job_id in jobs:
@@ -951,8 +953,123 @@ def queue_worker() -> None:
                 prune_finished()
 
 
+class DownloadStopped(BaseException):
+    """Arrêt demandé par l'utilisateur. Hérite de BaseException pour que gallery-dl ne l'avale pas comme une simple erreur."""
+
+
+class DownloadControl:
+    """Pause / arrêt du téléchargement en cours : gallery-dl passe régulièrement par checkpoint()."""
+
+    def __init__(self) -> None:
+        self.stopped = threading.Event()
+        self.resumed = threading.Event()
+        self.resumed.set()
+        self.paused_since = 0.0
+        self.paused_total = 0.0
+
+    def pause(self) -> None:
+        if self.resumed.is_set():
+            self.paused_since = time.time()
+            self.resumed.clear()
+
+    def resume(self) -> None:
+        if not self.resumed.is_set():
+            self.paused_total += time.time() - self.paused_since
+            self.resumed.set()
+
+    def stop(self) -> None:
+        self.stopped.set()
+        self.resume()  # un téléchargement en pause doit se réveiller pour s'arrêter
+
+    def paused_seconds(self) -> float:
+        current = 0.0 if self.resumed.is_set() else time.time() - self.paused_since
+        return self.paused_total + current
+
+    def checkpoint(self) -> None:
+        self.resumed.wait()
+        if self.stopped.is_set():
+            raise DownloadStopped
+
+    def sleep(self, seconds: float) -> None:
+        """Attente (limite de X…) que l'arrêt interrompt tout de suite."""
+        until = time.time() + seconds
+        while True:
+            self.checkpoint()
+            remaining = until - time.time()
+            if remaining <= 0:
+                return
+            self.stopped.wait(min(0.5, remaining))
+
+
+controls: dict[str, DownloadControl] = {}
+active = threading.local()  # contrôle du téléchargement exécuté par ce fil
+
+
+class _InterruptibleTime:
+    """Remplace le module time vu par les extracteurs : leurs attentes deviennent interruptibles."""
+
+    def __getattr__(self, name: str):
+        return getattr(time, name)
+
+    def sleep(self, seconds: float) -> None:
+        control = getattr(active, "control", None)
+        if control:
+            control.sleep(seconds)
+        else:
+            time.sleep(seconds)
+
+
+def controllable_job():
+    """DownloadJob qui vérifie pause/arrêt avant chaque média, pendant chaque transfert et pendant les attentes."""
+    from gallery_dl import job
+    from gallery_dl.downloader import http
+    from gallery_dl.extractor import common
+
+    if not isinstance(common.time, _InterruptibleTime):
+        common.time = _InterruptibleTime()
+        def controlled(receive):
+            def wrapper(self, fp, content, bytes_total, bytes_start):
+                control = getattr(active, "control", None)
+
+                def chunks():
+                    for chunk in content:
+                        if control:
+                            control.checkpoint()
+                        yield chunk
+
+                return receive(self, fp, chunks(), bytes_total, bytes_start)
+
+            return wrapper
+
+        # gallery-dl choisit l'une ou l'autre selon sa configuration (affichage de la progression, débit limité)
+        for name in ("receive", "_receive_rate"):
+            setattr(http.HttpDownloader, name, controlled(getattr(http.HttpDownloader, name)))
+
+    class ControllableJob(job.DownloadJob):
+        def handle_url(self, url, kwdict):
+            control = getattr(active, "control", None)
+            if control:
+                control.checkpoint()
+            return super().handle_url(url, kwdict)
+
+    return ControllableJob
+
+
+def control_job(job_id: str, action: str) -> bool:
+    """« pause », « resume » ou « stop » sur le téléchargement en cours. False s'il n'est plus en cours."""
+    with jobs_lock:
+        job = jobs.get(job_id)
+        control = controls.get(job_id)
+        if not job or job.get("state") != "running" or not control or control.stopped.is_set():
+            return False
+        getattr(control, action)()
+        job["suspended"] = action == "pause"
+        job["stopping"] = action == "stop"
+        return True
+
+
 def remove_job(job_id: str) -> str:
-    """Retire un téléchargement en attente ou terminé. Un téléchargement en cours ne peut pas être annulé."""
+    """Retire un téléchargement en attente ou terminé. Un téléchargement en cours s'arrête avec control_job."""
     with jobs_lock:
         job = jobs.get(job_id)
         if job is None:
@@ -1032,11 +1149,11 @@ def refresh_wait(job_id: str) -> bool:
         return False
 
 
-def track_stats(job_id: str, target: Path, stop: threading.Event) -> None:
+def track_stats(job_id: str, target: Path, stop: threading.Event, control: DownloadControl) -> None:
     started = time.time()
     while not stop.is_set():
         count, size = scan_stats(target)
-        update_job(job_id, files=count, bytes=size, elapsed=int(time.time() - started))
+        update_job(job_id, files=count, bytes=size, elapsed=int(time.time() - started - control.paused_seconds()))
         refresh_wait(job_id)
         stop.wait(1.0)
 
@@ -1077,13 +1194,16 @@ def run_download(job_id: str, source: dict) -> None:
     key = source["key"]
     target = DOWNLOAD_ROOT / f"{key}-media" if kind == "account" else DOWNLOAD_ROOT / "posts" / key
 
+    control = controls.get(job_id) or DownloadControl()
+    active.control = control
+    stopped = False
     try:
         with download_lock:
             cookies = load_cookies()
             target.mkdir(parents=True, exist_ok=True)
             if kind == "account":
                 adopt_legacy_names(target, key)
-            from gallery_dl import config, job
+            from gallery_dl import config
 
             config.clear()
             config.set(("extractor", "twitter"), "cookies", cookies)
@@ -1101,7 +1221,7 @@ def run_download(job_id: str, source: dict) -> None:
             verb = "du compte" if kind == "account" else "du post"
             update_job(job_id, message=f"Récupération des médias {verb}…")
             stop_stats = threading.Event()
-            threading.Thread(target=track_stats, args=(job_id, target, stop_stats), daemon=True).start()
+            threading.Thread(target=track_stats, args=(job_id, target, stop_stats, control), daemon=True).start()
             rate_handler = RateLimitHandler(job_id)
             twitter_log = logging.getLogger("twitter")
             previous_log = (twitter_log.level, twitter_log.propagate)
@@ -1109,21 +1229,26 @@ def run_download(job_id: str, source: dict) -> None:
             twitter_log.propagate = False
             twitter_log.addHandler(rate_handler)
             try:
-                status = job.DownloadJob(source["url"]).run()
+                control.checkpoint()
+                status = controllable_job()(source["url"]).run()
+            except DownloadStopped:
+                status, stopped = 0, True  # ce qui est déjà téléchargé est conservé et archivé
             finally:
                 stop_stats.set()
                 twitter_log.removeHandler(rate_handler)
                 twitter_log.setLevel(previous_log[0])
                 twitter_log.propagate = previous_log[1]
             media_files = [path for path in target.rglob("*") if path.is_file() and path.suffix.lower() in MEDIA_EXTENSIONS]
-            if not media_files:
+            if not media_files and not stopped:
                 raise RuntimeError("Aucun média accessible pour ce lien.")
 
-            archives = create_archives(key, target, media_files) if kind == "account" else []
+            archives = create_archives(key, target, media_files) if kind == "account" and media_files else []
             warning = status not in (None, 0)
             message = f"{len(media_files)} média(s) prêt(s)."
             if warning:
                 message += " Certains médias ne sont plus accessibles chez X."
+            if stopped:
+                message = f"Arrêté · {len(media_files)} média(s) conservé(s)."
             update_job(
                 job_id,
                 state="done",
@@ -1133,9 +1258,15 @@ def run_download(job_id: str, source: dict) -> None:
                 archives=len(archives),
                 kind=kind,
                 source=source["label"],
+                stopped=stopped,
+                suspended=False,
+                stopping=False,
+                waiting=False,
             )
     except Exception as error:  # noqa: BLE001 - surfaced in the local app status
-        update_job(job_id, state="error", message=str(error), kind=kind, source=source.get("label", ""))
+        update_job(job_id, state="error", message=str(error), kind=kind, source=source.get("label", ""), suspended=False, stopping=False, waiting=False)
+    finally:
+        active.control = None
 
 
 class FrameHandler(SimpleHTTPRequestHandler):
@@ -1342,7 +1473,7 @@ class FrameHandler(SimpleHTTPRequestHandler):
         if route == "/api/lock":
             self.handle_lock()
             return
-        if route not in {"/api/download", "/api/delete", "/api/delete-archive", "/api/queue-remove", "/api/queue-clear", "/api/connect", "/api/disconnect"}:
+        if route not in {"/api/download", "/api/delete", "/api/delete-archive", "/api/queue-remove", "/api/queue-clear", "/api/queue-control", "/api/connect", "/api/disconnect"}:
             json_response(self, {"message": "Route inconnue."}, 404)
             return
 
@@ -1360,9 +1491,18 @@ class FrameHandler(SimpleHTTPRequestHandler):
             if route == "/api/queue-remove":
                 result = remove_job(str(payload.get("id", "")))
                 if result == "running":
-                    json_response(self, {"message": "Un téléchargement en cours ne peut pas être annulé."}, 409)
+                    json_response(self, {"message": "Ce téléchargement est en cours : utilise le bouton Arrêter."}, 409)
                 else:
                     json_response(self, {"removed": result == "removed"})
+                return
+            if route == "/api/queue-control":
+                action = str(payload.get("action", ""))
+                if action not in {"pause", "resume", "stop"}:
+                    raise ValueError("Action inconnue.")
+                if control_job(str(payload.get("id", "")), action):
+                    json_response(self, {"ok": True})
+                else:
+                    json_response(self, {"message": "Ce téléchargement n'est plus en cours."}, 409)
                 return
             if route == "/api/queue-clear":
                 json_response(self, {"removed": clear_finished()})

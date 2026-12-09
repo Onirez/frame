@@ -464,9 +464,13 @@ button, a, summary, [role="button"], [role="tab"] { touch-action: manipulation; 
 .is-error .queue-main small { color: var(--destructive); }
 .queue-remove { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--muted-foreground); font-size: 18px; line-height: 1; transition: color 0.2s, background 0.2s; }
 .queue-remove:hover { color: var(--foreground); background: var(--hover); }
+.queue-controls { display: inline-flex; flex: none; gap: 2px; }
+.queue-controls svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.queue-controls button:disabled { opacity: 0.4; pointer-events: none; }
+.is-suspended .queue-status { animation-play-state: paused; opacity: 0.6; }
 @media (max-width: 560px) {
   .queue-item { flex-wrap: wrap; row-gap: 8px; }
-  .queue-main { flex-basis: calc(100% - 80px); }
+  .queue-main { flex-basis: calc(100% - 110px); }
   .queue-stats { order: 3; width: 100%; padding-left: 28px; flex-wrap: wrap; }
 }
 
