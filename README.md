@@ -174,13 +174,7 @@ Tout est facultatif (variables d'environnement) :
 
 Les contributions sont les bienvenues : voir [CONTRIBUTING.md](CONTRIBUTING.md). Un bug ? [Ouvre une issue](https://github.com/Onirez/frame/issues/new/choose).
 
-```bash
-python -m unittest discover -s tests
-```
-
-Les tests d'interface (navigateur réel via Playwright) sont facultatifs : `pip install -r requirements-dev.txt`, voir [CONTRIBUTING.md](CONTRIBUTING.md).
-
-Structure : `server/frame_server.py` (serveur HTTP standard + file d'attente + gallery-dl), `web/` (HTML/CSS/JS sans framework ni étape de build), `tests/`, `docs/`. Voir [docs/architecture.md](docs/architecture.md).
+Structure : `server/frame_server.py` (serveur HTTP standard + file d'attente + gallery-dl), `web/` (HTML/CSS/JS sans framework ni étape de build), `docs/`. Voir [docs/architecture.md](docs/architecture.md).
 
 ## English
 

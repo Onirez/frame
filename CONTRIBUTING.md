@@ -15,17 +15,7 @@ Merci de t'intéresser à Frame ! Les corrections, idées et améliorations sont
 git clone https://github.com/Onirez/frame.git && cd frame
 pip install -r requirements.txt
 python server/frame_server.py        # http://localhost:8765
-python -m unittest discover -s tests # les tests doivent passer
 ```
-
-Les tests d'interface (glisser pour sélectionner, loader de la file, repli des miniatures, menu sur petit écran) tournent dans un vrai navigateur et sont **facultatifs** : sans Playwright ils sont simplement ignorés. Pour les lancer :
-
-```bash
-pip install -r requirements-dev.txt
-python -m unittest tests.test_ui     # utilise Edge ou Chrome s'ils sont installés, sinon : playwright install chromium
-```
-
-Ils démarrent leur propre serveur sur un port libre, avec une bibliothèque de démonstration temporaire : tes médias et ta session ne sont pas touchés. Compte environ une minute.
 
 Python 3.10+. Aucune étape de build : `web/` est du HTML/CSS/JS pur, rechargé en rafraîchissant la page (Ctrl+F5).
 
@@ -52,7 +42,6 @@ Plus de détails dans [docs/architecture.md](docs/architecture.md).
 
 - **Petit et ciblé** : une PR = un sujet.
 - **Pas de dépendance ni de framework en plus** sans discussion : Frame reste volontairement simple (Python standard + gallery-dl, front sans build).
-- **Tests** : un comportement du serveur ajouté ou corrigé = un test dans `tests/`.
 - **Interface en français** ; le code et les commentaires peuvent être en français ou en anglais, mais reste cohérent avec le fichier modifié.
 - **Design** : sombre, sobre, pas de flou coûteux (la fluidité de la visionneuse compte). Joins une capture d'écran pour tout changement visuel, **avec des images de démonstration**, jamais de vrais médias.
 - **Mobile** : vérifie que ça reste utilisable sur un petit écran.
@@ -60,7 +49,7 @@ Plus de détails dans [docs/architecture.md](docs/architecture.md).
 ## Proposer ta modification
 
 1. *Fork* du dépôt, puis une branche : `git checkout -b ma-correction`
-2. Tes changements + tests, puis `python -m unittest discover -s tests`
+2. Tes changements
 3. Ouvre une *Pull Request* en remplissant le modèle.
 
 En contribuant, tu acceptes que ton code soit publié sous la [licence MIT](LICENSE) du projet.

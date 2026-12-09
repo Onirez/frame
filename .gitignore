@@ -8,3 +8,7 @@ __pycache__/
 x_cookies.json
 hash_cache.json
 .noffmpeg
+
+# Tests gardés en local, non publiés
+tests/
+requirements-dev.txt

@@ -8,6 +8,5 @@
 
 ## Liste de contrôle
 
-- [ ] `python -m unittest discover -s tests` passe
-- [ ] Aucune donnée personnelle ni cookie dans le code, les tests ou les captures
+- [ ] Aucune donnée personnelle ni cookie dans le code ou les captures
 - [ ] README / docs mis à jour si le comportement change
