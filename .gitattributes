@@ -1,2 +1,10 @@
 *.sh text eol=lf
 *.bat text eol=crlf
+
+# Exclus du « Download ZIP » de GitHub (restent dans le dépôt) : inutiles pour utiliser Frame
+docs/img/             export-ignore
+docs/architecture.md  export-ignore
+.github/              export-ignore
+CONTRIBUTING.md       export-ignore
+SECURITY.md           export-ignore
+.gitignore            export-ignore
