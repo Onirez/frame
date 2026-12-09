@@ -223,7 +223,8 @@ function captureVideoPoster(video) {
 }
 
 function lazyLoadVideos() {
-  const videos = [...$("#mediaGrid").querySelectorAll("video[data-src]")];
+  // Une vidéo qui a déjà son image de miniature (poster) n'a pas besoin d'être rechargée.
+  const videos = [...$("#mediaGrid").querySelectorAll("video[data-src]:not([poster])")];
   if (videoObserver) videoObserver.disconnect();
   videoQueueRun += 1;
   if (!("IntersectionObserver" in window)) { videos.forEach(attachVideo); return; }
@@ -513,7 +514,7 @@ function closeLightbox() {
   $("#lightboxStage").innerHTML = "";
   document.body.classList.remove("modal-open");
   holdPageScroll();
-  lazyLoadVideos();
+  if (state.renderPending) { state.renderPending = false; state.mediaSignature = ""; renderMedia(); } else lazyLoadVideos();
 }
 
 // À la fermeture, la page de fond garde sa position et ne se met pas à défiler (le geste de fermeture
@@ -848,7 +849,18 @@ async function loadFiles() {
       $("#archiveCount").textContent = `Mise à jour des archives · ${parts.join(" · ")}`;
       loadFiles.archiveTimer = window.setTimeout(loadFiles, 3000);
     }
-    renderMedia();
+    // La grille n'est reconstruite que si quelque chose a changé, et jamais derrière le visualisateur :
+    // la refaire recharge toutes les miniatures (flash + ralentissement, surtout pendant une vidéo).
+    const mediaSignature = state.files
+      .filter((file) => file.type === "image" || file.type === "video")
+      .map((file) => `${file.url}|${file.size}|${file.mtime}|${file.duplicate ? file.duplicate_keep ? 2 : 1 : 0}|${state.similar.get(file.url)?.group ?? ""}`)
+      .join("\n");
+    if (!$("#lightbox").hidden) {
+      state.renderPending = true;
+    } else if (mediaSignature !== state.mediaSignature || !$("#mediaGrid").children.length) {
+      state.mediaSignature = mediaSignature;
+      renderMedia();
+    }
     window.setTimeout(scanSimilar, 5000);
   } catch (error) {
     $("#heroCopy").textContent = "La bibliothèque est momentanément indisponible. Vérifie que l’ordinateur est allumé et sur le même Wi‑Fi.";
