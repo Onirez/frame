@@ -74,11 +74,19 @@ goto go
 :run
 if /i "%~1"=="phone" set "FLAGS=--phone"
 :go
-py -3 -c "import gallery_dl" >nul 2>&1 || (
+py -3 -c "import gallery_dl, PIL" >nul 2>&1 || (
   echo.
-  echo    %FAINT%Premier lancement : installation de gallery-dl…%R%
+  echo    %FAINT%Premier lancement : installation de gallery-dl et Pillow…%R%
   py -3 -m pip install -r requirements.txt
 )
+where ffmpeg >nul 2>&1 && goto ffok
+if exist "%~dp0.noffmpeg" goto ffok
+where winget >nul 2>&1 || goto ffok
+echo.
+echo    %FAINT%ffmpeg permet d'analyser aussi les vidéos similaires en arrière-plan.%R%
+choice /c ON /n /m "   Installer ffmpeg maintenant ? [O]ui / [N]on : "
+if errorlevel 2 (echo.>"%~dp0.noffmpeg") else winget install --id Gyan.FFmpeg -e --silent
+:ffok
 cls
 start "" /b cmd /c "timeout /t 2 /nobreak >nul & start "" http://localhost:8765"
 py -3 server\frame_server.py %FLAGS%

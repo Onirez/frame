@@ -25,5 +25,6 @@ case "$1" in
     esac
     ;;
 esac
-python3 -c "import gallery_dl" 2>/dev/null || python3 -m pip install --user -r requirements.txt
+python3 -c "import gallery_dl, PIL" 2>/dev/null || python3 -m pip install --user -r requirements.txt
+command -v ffmpeg >/dev/null 2>&1 || echo "   (astuce : installe ffmpeg pour analyser aussi les vidéos similaires)"
 exec python3 server/frame_server.py $FLAGS

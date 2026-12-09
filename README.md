@@ -163,7 +163,7 @@ Tout est facultatif (variables d'environnement) :
 
 - Télécharger en masse peut **contrevenir aux conditions d'utilisation de X** et exposer ton compte à des limitations ou à une suspension. Tu es responsable de ton usage.
 - Les contenus appartiennent à leurs auteurs : ne conserve et ne diffuse que ce que la loi et leurs droits t'autorisent.
-- **Similaires, analyse côté serveur (optionnelle) :** avec `pip install pillow`, Frame calcule les empreintes des images en arrière-plan, prêtes sur tous les appareils ; avec en plus `ffmpeg` dans le PATH, il fait de même pour les vidéos. Sans cela, c'est le navigateur qui analyse, pendant que la page est ouverte.
+- **Similaires, analyse côté serveur (optionnelle) :** avec Pillow (installé automatiquement par `start.bat` / `start.sh`), Frame calcule les empreintes des images en arrière-plan, prêtes sur tous les appareils ; avec en plus `ffmpeg` dans le PATH, il fait de même pour les vidéos. Sans cela, c'est le navigateur qui analyse, pendant que la page est ouverte.
 - Frame dépend de gallery-dl et du fonctionnement actuel de X, qui change souvent : un téléchargement peut cesser de marcher jusqu'à une mise à jour de gallery-dl (`pip install -U gallery-dl`).
 - Projet indépendant, non affilié à X Corp.
 
