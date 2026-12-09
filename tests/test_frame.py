@@ -117,14 +117,104 @@ class ServerTest(unittest.TestCase):
 
     def test_connect_flow_and_download_gate(self):
         fs.clear_connection()
-        self.assertEqual(json.loads(self.call("GET", "/api/session")[1]), {"connected": False})
+        self.assertFalse(json.loads(self.call("GET", "/api/session")[1])["connected"])
         status, _ = self.call("POST", "/api/download", {"url": "https://x.com/jack"})
         self.assertEqual(status, 401)
         self.assertEqual(self.call("POST", "/api/connect", {"auth_token": "bad", "ct0": CT0})[0], 400)
         self.assertEqual(self.call("POST", "/api/connect", {"auth_token": AUTH, "ct0": CT0})[0], 200)
-        self.assertEqual(json.loads(self.call("GET", "/api/session")[1]), {"connected": True})
+        self.assertTrue(json.loads(self.call("GET", "/api/session")[1])["connected"])
         self.assertEqual(self.call("POST", "/api/disconnect", {})[0], 200)
-        self.assertEqual(json.loads(self.call("GET", "/api/session")[1]), {"connected": False})
+        self.assertFalse(json.loads(self.call("GET", "/api/session")[1])["connected"])
+
+
+class AuthTest(unittest.TestCase):
+    """Mot de passe du mode téléphone. Le client de test est en localhost : on désactive la confiance « ce PC »."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.saved = (fs.PASSWORD, fs.PASSWORD_GENERATED, fs.NO_PASSWORD, fs.TRUST_LOCAL)
+        fs.PASSWORD, fs.PASSWORD_GENERATED, fs.NO_PASSWORD, fs.TRUST_LOCAL = "K7QM-X2PD", True, False, False
+        fs.auth_tokens.clear()
+        fs.login_fails.clear()
+        handler = lambda *a, **k: fs.FrameHandler(*a, directory=str(fs.DOWNLOAD_ROOT), **k)  # noqa: E731
+        cls.server = fs.ReusableThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.port = cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        fs.PASSWORD, fs.PASSWORD_GENERATED, fs.NO_PASSWORD, fs.TRUST_LOCAL = cls.saved
+        fs.login_fails.clear()
+
+    def call(self, method, path, body=None, cookie=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        headers = {"Cookie": cookie} if cookie else {}
+        conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+        response = conn.getresponse()
+        raw = response.read()
+        result = (response.status, raw, response.getheader("Set-Cookie"), response.getheader("Location"))
+        conn.close()
+        return result
+
+    def login(self, password):
+        return self.call("POST", "/api/login", {"password": password})
+
+    def test_everything_is_locked_before_login(self):
+        status, _, _, location = self.call("GET", "/")
+        self.assertEqual((status, location), (302, "/login.html"))
+        self.assertEqual(self.call("GET", "/app.js")[0], 302)
+        self.assertEqual(self.call("GET", "/demo-media/v.mp4")[0], 302)
+        status, raw, _, _ = self.call("GET", "/api/files")
+        self.assertEqual(status, 401)
+        self.assertTrue(json.loads(raw)["auth_required"])
+        self.assertEqual(self.call("POST", "/api/disconnect", {})[0], 401)
+        for public in ("/login.html", "/login.js", "/styles.css", "/icon.svg"):
+            self.assertEqual(self.call("GET", public)[0], 200, public)
+
+    def test_wrong_then_right_password_and_lock(self):
+        fs.login_fails.clear()
+        self.assertEqual(self.login("nope")[0], 401)
+        status, _, cookie, _ = self.login("k7qm x2pd")  # casse, espace et tiret ne comptent pas pour un code généré
+        self.assertEqual(status, 200)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+        session = cookie.split(";")[0]
+        self.assertEqual(self.call("GET", "/api/files", cookie=session)[0], 200)
+        self.assertEqual(self.call("GET", "/", cookie=session)[0], 200)
+        status, raw, _, _ = self.call("GET", "/api/session", cookie=session)
+        self.assertTrue(json.loads(raw)["remote_locked"])
+        self.assertEqual(self.call("POST", "/api/lock", {}, cookie=session)[0], 200)
+        self.assertEqual(self.call("GET", "/api/files", cookie=session)[0], 401)   # le jeton ne marche plus
+        self.assertEqual(self.call("GET", "/api/files", cookie="frame_auth=inventé")[0], 401)
+
+    def test_brute_force_lockout(self):
+        fs.login_fails.clear()
+        statuses = [self.login("faux-%d" % i)[0] for i in range(fs.MAX_FAILS)]
+        self.assertEqual(statuses, [401] * fs.MAX_FAILS)
+        status, raw, _, _ = self.login("K7QM-X2PD")   # même le bon mot de passe est refusé pendant le blocage
+        self.assertEqual(status, 429)
+        self.assertIn("Réessaie", json.loads(raw)["message"])
+        fs.login_fails.clear()
+
+    def test_this_pc_needs_no_password(self):
+        fs.TRUST_LOCAL = True
+        try:
+            self.assertEqual(self.call("GET", "/api/files")[0], 200)
+            status, raw, _, _ = self.call("GET", "/api/session")
+            self.assertFalse(json.loads(raw)["remote_locked"])
+        finally:
+            fs.TRUST_LOCAL = False
+
+    def test_generated_password_format_and_disable(self):
+        for _ in range(20):
+            pw = fs.generate_password()
+            self.assertRegex(pw, r"^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$")
+        fs.NO_PASSWORD = True
+        try:
+            self.assertEqual(self.call("GET", "/api/files")[0], 200)
+        finally:
+            fs.NO_PASSWORD = False
 
 
 if __name__ == "__main__":

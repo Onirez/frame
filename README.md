@@ -67,13 +67,14 @@ Clique sur **Non connecté → Connecter mon compte X**, colle tes deux cookies 
 **Confort**
 - Interface sombre inspirée d'[ObsidianUI](https://www.obsidianui.dev/), pensée **mobile** (ouvre Frame depuis ton téléphone sur le même Wi-Fi).
 - Chargement fluide : miniatures préparées en arrière plan, vidéos chargées seulement quand elles approchent.
+- **Mot de passe pour le téléphone** : en mode téléphone, Frame se protège automatiquement (mot de passe généré, page de déverrouillage, blocage anti-devinette).
 - **Session X enregistrée** : tu te connectes une fois, tu restes connecté jusqu'à ce que tu cliques sur « Se déconnecter ».
 
 | Bibliothèque | Visionneuse | Compte X |
 |---|---|---|
 | ![Bibliothèque](docs/img/library.png) | ![Visionneuse](docs/img/viewer.png) | ![Menu du compte](docs/img/account-menu.png) |
 
-<p align="center"><img src="docs/img/mobile-home.png" width="240" alt="Mobile"> <img src="docs/img/mobile-library.png" width="240" alt="Mobile, bibliothèque"></p>
+<p align="center"><img src="docs/img/mobile-login.png" width="220" alt="Déverrouillage par mot de passe"> <img src="docs/img/mobile-home.png" width="220" alt="Mobile"> <img src="docs/img/mobile-library.png" width="220" alt="Mobile, bibliothèque"></p>
 
 *Les captures utilisent des images de démonstration générées.*
 
@@ -100,13 +101,14 @@ La session est enregistrée sur ton ordinateur (voir [Sécurité](#sécurité)) 
 
 L'interface est pensée pour le mobile (visionneuse plein écran, gestes tactiles, barre de sélection). Le serveur tourne sur ton PC, le téléphone n'est qu'un écran :
 
-1. Lance `start.bat` (Windows) ou `./start.sh` (Linux/macOS) et choisis **T** (ordinateur + téléphone). Pour sauter la question : `start.bat phone` / `./start.sh phone`. Sans le script : `python server/frame_server.py --phone`.
+1. Lance `start.bat` (Windows) ou `./start.sh` (Linux/macOS) et choisis **T** (ordinateur + téléphone), puis un mot de passe : **Entrée** pour en générer un (recommandé), ou tape le tien. Pour sauter les questions : `start.bat phone` / `./start.sh phone`. Sans le script : `python server/frame_server.py --phone`.
 2. Le terminal affiche l'adresse à ouvrir, par exemple :
    ```
-   Sur ton téléphone (même Wi-Fi que ce PC), ouvre :
-       http://192.168.0.146:8765
+   Ordinateur   http://localhost:8765
+   Téléphone    http://192.168.0.146:8765
+   Mot de passe  K7QM-X2PD
    ```
-3. Tape cette adresse dans le navigateur du téléphone (**même Wi-Fi que le PC**, pas en 4G/5G). Tu peux ensuite « Ajouter à l'écran d'accueil » pour l'avoir comme une appli.
+3. Tape l'adresse « Téléphone » dans le navigateur du téléphone (**même Wi-Fi que le PC**, pas en 4G/5G), puis le mot de passe sur la page de déverrouillage. Le téléphone reste connecté 30 jours ; **Verrouiller Frame** (menu du compte) le redéconnecte. Tu peux « Ajouter à l'écran d'accueil » pour l'avoir comme une appli.
 
 Si la page ne s'ouvre pas :
 - **Pare-feu Windows** : au premier lancement, accepte Python sur les **réseaux privés** (sinon : Paramètres → Pare-feu → Autoriser une application → Python).
@@ -114,7 +116,7 @@ Si la page ne s'ouvre pas :
 - Le PC doit rester allumé et Frame lancé. L'adresse peut changer si ton routeur en attribue une autre au PC.
 - Certains Wi-Fi invités ou publics isolent les appareils entre eux : ça ne marchera pas dessus.
 
-> ⚠️ En mode téléphone, **toute personne de ton réseau** peut ouvrir Frame, voir ta bibliothèque et utiliser ta session X (il n'y a pas de mot de passe). Réserve-le à un Wi-Fi de confiance, jamais à Internet.
+> 🔒 En mode téléphone, **un mot de passe est demandé à tous les appareils sauf ce PC** (généré automatiquement si tu n'en choisis pas). Il change à chaque lancement quand il est généré, ce qui déconnecte les anciens appareils. Voir [Sécurité](#sécurité) pour les limites.
 
 ## Utilisation
 
@@ -139,6 +141,8 @@ Tout est facultatif (variables d'environnement) :
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `FRAME_PORT` | `8765` | Port du serveur |
+| `FRAME_PASSWORD` | généré | Mot de passe demandé aux autres appareils en mode téléphone (équivalent de `--password`) |
+| `FRAME_NO_PASSWORD` | — | `1` pour désactiver le mot de passe (déconseillé ; équivalent de `--no-password`) |
 | `FRAME_HOST` | `127.0.0.1` | `0.0.0.0` pour l'ouvrir au réseau local (téléphone) ; équivalent de l'option `--phone` — **lis la section Sécurité** |
 | `FRAME_LIBRARY` | `./library` | Dossier des médias |
 | `FRAME_CONFIG_DIR` | `%LOCALAPPDATA%\Frame` (Windows), `~/.config/frame` (sinon) | Session X et cache d'empreintes |
@@ -146,7 +150,8 @@ Tout est facultatif (variables d'environnement) :
 ## Sécurité
 
 - **Ta session X est un secret.** `auth_token` + `ct0` donnent accès à ton compte. Frame les enregistre en clair dans `x_cookies.json` du dossier de configuration (jamais dans le dépôt, jamais envoyés ailleurs que vers x.com par gallery-dl). Ne partage pas ce fichier ; « Se déconnecter » le supprime.
-- **Frame n'a pas de mot de passe.** Par défaut il n'écoute que sur ta machine (`127.0.0.1`). Avec `FRAME_HOST=0.0.0.0`, **toute personne de ton réseau** peut voir ta bibliothèque et utiliser ta session X pour télécharger. À réserver à un Wi-Fi de confiance, jamais à Internet.
+- **Réseau local.** Par défaut Frame n'écoute que sur ta machine (`127.0.0.1`). En mode téléphone (`--phone` / `FRAME_HOST=0.0.0.0`), tout est protégé par un **mot de passe** : sans lui, les autres appareils ne voient que la page de déverrouillage ; ce PC n'en a pas besoin. Le mot de passe est généré (`XXXX-XXXX`, ~40 bits) sauf si tu en choisis un, comparé en temps constant, et **5 mauvais essais bloquent l'adresse** pendant un délai qui s'allonge (30 s, 1 min, 2 min… jusqu'à 15 min). La connexion mémorise l'appareil 30 jours (cookie `HttpOnly`, `SameSite=Strict`, jeton aléatoire gardé en mémoire : il disparaît à l'arrêt de Frame).
+- **Limites à connaître** : la connexion n'est **pas chiffrée** (HTTP, pas HTTPS) — quelqu'un qui écoute le Wi-Fi pourrait lire le mot de passe au moment où tu le tapes. Frame est conçu pour un **réseau domestique de confiance**, jamais pour Internet. Utilise `--no-password` seulement sur un réseau que tu maîtrises entièrement.
 - Les liens acceptés sont limités à x.com / twitter.com / fxtwitter / vxtwitter ; l'accès aux fichiers est confiné à la bibliothèque ; le code du serveur n'est pas servi ; pas de liste de dossiers.
 - Conseil : utilise un **compte secondaire** pour les gros téléchargements.
 

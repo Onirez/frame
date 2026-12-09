@@ -546,3 +546,32 @@ button, a, summary, [role="button"], [role="tab"] { touch-action: manipulation; 
 @media (prefers-reduced-motion: reduce) { .account-popover { animation: none; } }
 
 @media (max-width: 820px) { .account-button span { display: none; } .account-button { padding: 0 11px; height: 30px; } }
+
+/* ---- Page de déverrouillage (mot de passe du mode téléphone) ---- */
+.login-page { min-height: 100dvh; overflow: hidden; }
+.login-shell { position: relative; z-index: 1; min-height: 100dvh; display: grid; place-items: center; padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); }
+.login-card { width: min(400px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 30px 24px 22px; border-radius: 24px; text-align: center; background: var(--card, #0f0f0f); box-shadow: inset 0 0 0 1px var(--border-strong, #2a2a2a), 0 30px 80px -20px rgb(0 0 0 / 0.7); animation: pop 0.45s var(--ease, ease); }
+.login-card.is-shaking { animation: login-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes login-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-7px); } 40%, 60% { transform: translateX(7px); } }
+.login-mark { width: 46px; height: 46px; border-radius: 14px; margin-bottom: 6px; }
+.login-mark svg { width: 24px; height: 24px; }
+.login-card h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.04em; color: #fafafa; }
+.login-sub { margin: 0 0 8px; max-width: 30ch; font-size: 14px; line-height: 1.5; color: var(--muted-foreground, #a1a1a1); }
+.login-field { position: relative; width: 100%; }
+.login-field > svg { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted-foreground, #a1a1a1); pointer-events: none; }
+.login-field input { width: 100%; height: 50px; padding: 0 46px 0 42px; border: 0; border-radius: 14px; font: 500 16px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: 0.08em; color: #fafafa; background: var(--muted, #141414); box-shadow: inset 0 0 0 1px var(--border, #1a1a1a); outline: none; transition: box-shadow 0.2s; }
+.login-field input::placeholder { color: #5a5a5a; letter-spacing: 0.08em; }
+.login-field input:focus { box-shadow: inset 0 0 0 1px var(--border-strong, #2a2a2a), 0 0 0 3px rgb(255 255 255 / 0.06); }
+.login-eye { position: absolute; right: 6px; top: 50%; display: grid; place-items: center; width: 38px; height: 38px; transform: translateY(-50%); border: 0; border-radius: 10px; background: none; color: var(--muted-foreground, #a1a1a1); cursor: pointer; transition: background 0.2s, color 0.2s; }
+.login-eye:hover, .login-eye[aria-pressed="true"] { background: var(--hover, #1a1a1a); color: #fafafa; }
+.login-eye svg { width: 18px; height: 18px; }
+.login-error { margin: 0; width: 100%; padding: 9px 12px; border-radius: 12px; font-size: 13px; text-align: left; color: #f87171; background: rgb(251 44 54 / 0.08); box-shadow: inset 0 0 0 1px rgb(251 44 54 / 0.22); }
+.login-error[hidden] { display: none; }
+.login-submit { width: 100%; height: 50px; margin-top: 4px; justify-content: center; }
+.login-foot { margin: 6px 0 0; font-size: 12px; color: #6b6b6b; }
+@media (prefers-reduced-motion: reduce) { .login-card, .login-card.is-shaking { animation: none; } }
+
+.login-page { position: relative; isolation: isolate; }
+.login-mark { translate: none; }
+.login-field input::selection { background: rgb(255 255 255 / 0.2); color: #fafafa; }
+.login-field input:-webkit-autofill { -webkit-text-fill-color: #fafafa; caret-color: #fafafa; box-shadow: inset 0 0 0 1000px #141414, inset 0 0 0 1px #1a1a1a; transition: background-color 9999s; }

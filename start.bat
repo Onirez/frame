@@ -7,7 +7,8 @@ cd /d "%~dp0"
 
 rem Usage : start.bat          -> demande le mode (P par defaut au bout de 6 s)
 rem         start.bat pc       -> cet ordinateur seulement, sans question
-rem         start.bat phone    -> ordinateur + telephone, sans question
+rem         start.bat phone    -> ordinateur + telephone, sans question (mot de passe genere,
+rem                               ou celui de la variable FRAME_PASSWORD)
 
 rem Couleurs (sequences ANSI, Windows 10+)
 for /f %%a in ('echo prompt $E ^| cmd') do set "ESC=%%a"
@@ -28,10 +29,25 @@ echo.
 echo    Comment veux-tu l'utiliser ?
 echo.
 echo      %BOLD%P%RESET%   Cet ordinateur seulement     %DIM%le plus sûr · par défaut%RESET%
-echo      %BOLD%T%RESET%   Ordinateur + téléphone       %DIM%même Wi-Fi · sans mot de passe%RESET%
+echo      %BOLD%T%RESET%   Ordinateur + téléphone       %DIM%même Wi-Fi · protégé par un mot de passe%RESET%
 echo.
 choice /c PT /t 6 /d P /n /m "   Ton choix (P ou T, P dans 6 s) : " >nul
-if errorlevel 2 set "FLAGS=--phone"
+if errorlevel 2 goto askpw
+goto go
+:askpw
+set "FLAGS=--phone"
+echo.
+echo.
+echo    Mot de passe pour le téléphone :
+echo.
+echo      %BOLD%Entrée%RESET%   en générer un automatiquement   %DIM%recommandé%RESET%
+echo      %BOLD%-%RESET%        aucun mot de passe               %DIM%déconseillé%RESET%
+echo      %DIM%ou tape le tien puis Entrée%RESET%
+echo.
+set "PW="
+set /p "PW=   > "
+if "%PW%"=="-" set "FLAGS=--phone --no-password"
+if defined PW if not "%PW%"=="-" set "FRAME_PASSWORD=%PW%"
 goto go
 :run
 if /i "%~1"=="phone" set "FLAGS=--phone"

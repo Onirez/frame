@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex">
+    <title>Frame — Verrouillé</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body class="login-page">
+    <div class="grain" aria-hidden="true"></div>
+    <div class="hero-glow" aria-hidden="true"></div>
+    <main class="login-shell">
+      <form class="login-card" id="loginForm" autocomplete="on">
+        <span class="brand-mark login-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v7.2M8.9 12.3 12 15.4l3.1-3.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="eyebrow">Accès protégé</span>
+        <h1>Frame est verrouillé</h1>
+        <p class="login-sub">Saisis le mot de passe affiché dans la fenêtre de Frame, sur l’ordinateur.</p>
+        <label class="sr-only" for="password">Mot de passe</label>
+        <div class="login-field">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <input id="password" name="password" type="password" placeholder="XXXX-XXXX" autocomplete="current-password" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" required autofocus>
+          <button class="login-eye" id="togglePassword" type="button" aria-label="Afficher le mot de passe" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" stroke="currentColor" stroke-width="1.6"/></svg>
+          </button>
+        </div>
+        <p class="login-error" id="loginError" role="alert" hidden></p>
+        <button class="btn btn-primary login-submit" id="loginSubmit" type="submit"><span>Déverrouiller</span><i>↗</i></button>
+        <p class="login-foot">Tu restes connecté 30 jours sur cet appareil.</p>
+      </form>
+    </main>
+    <script src="./login.js" defer></script>
+  </body>
+</html>

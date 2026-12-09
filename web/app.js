@@ -1,4 +1,15 @@
-const session = { connected: false };
+// Si le serveur demande le mot de passe (session verrouillée ou expirée), on revient à la page de déverrouillage.
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const response = await nativeFetch(...args);
+  if (response.status === 401) {
+    const body = await response.clone().json().catch(() => ({}));
+    if (body.auth_required) { window.location.replace("./login.html"); return new Promise(() => {}); }
+  }
+  return response;
+};
+
+const session = { connected: false, remoteLocked: false };
 const state = { similar: new Map(), files: [], filter: "all", mode: "post", mediaLimit: 48, selected: new Set(), selectMode: false, previewIndex: 0, sort: "post-desc", lightboxItems: null, pendingArchive: null, pendingLightbox: null };
 const SORTS = {
   "post-desc": (a, b) => cmpBig(postId(b), postId(a)) || byName(a, b),
@@ -1353,7 +1364,9 @@ async function refreshSession() {
   try {
     const response = await fetch(`./api/session?t=${Date.now()}`, { cache: "no-store" });
     if (!response.ok) throw new Error("session");
-    session.connected = Boolean((await response.json()).connected);
+    const payload = await response.json();
+    session.connected = Boolean(payload.connected);
+    session.remoteLocked = Boolean(payload.remote_locked);
   } catch (error) {
     console.error("refreshSession", error);
   }
@@ -1365,6 +1378,7 @@ function renderSession() {
   $("#accountMenu").classList.toggle("is-off", !session.connected);
   $("#accountOn").hidden = !session.connected;
   $("#accountOff").hidden = session.connected;
+  $("#accountLock").hidden = !session.remoteLocked;
   if (renderSession.last !== session.connected) closeAccountMenu();
   renderSession.last = session.connected;
   $("#connectNotice").hidden = session.connected;
@@ -1418,6 +1432,10 @@ async function logout() {
 }
 $("#disconnectButton").addEventListener("click", logout);
 $("#logoutButton").addEventListener("click", logout);
+$("#lockButton").addEventListener("click", async () => {
+  await nativeFetch("./api/lock", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  window.location.replace("./login.html");
+});
 
 // Menu du compte : même comportement qu’en version publique (clic extérieur, flèches, Échap).
 function visibleAccountItems() {

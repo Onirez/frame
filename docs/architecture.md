@@ -15,6 +15,7 @@ Python standard (`ThreadingHTTPServer`), un seul fichier, une seule dépendance 
 | `GET /api/files` | médias + groupes de doublons exacts |
 | `GET /api/session` | `{connected}` |
 | `POST /api/connect`, `/api/disconnect` | enregistre / supprime la session X |
+| `POST /api/login`, `/api/lock` | mot de passe du mode téléphone : déverrouille / verrouille l'appareil (cookie `frame_auth`) |
 | `POST /api/download` | ajoute un lien à la file (401 si non connecté) |
 | `GET /api/queue`, `POST /api/queue-remove`, `/api/queue-clear` | file d'attente |
 | `POST /api/delete`, `/api/delete-archive` | déplace vers `.trash` |
@@ -23,6 +24,7 @@ Python standard (`ThreadingHTTPServer`), un seul fichier, une seule dépendance 
 - **File d'attente** : liste FIFO + condition variable, un seul téléchargement à la fois, 10 s de pause entre deux comptes.
 - **Limites de débit** : un handler de log sur le logger `twitter` de gallery-dl repère « Waiting for… » et met le message à jour.
 - **Doublons exacts** : taille → empreinte d'un échantillon (début/milieu/fin) → SHA-256, mises en cache dans `hash_cache.json`.
+- **Mot de passe** (mode téléphone) : `gate()` filtre toute requête ; seuls `login.html`, `login.js`, `styles.css`, `icon.svg`, `manifest` et `/api/login` passent sans jeton. Ce PC (localhost et ses propres adresses) est exempté. Blocage progressif des essais par adresse, jetons aléatoires en mémoire (30 jours).
 - Les erreurs de connexion coupée par le navigateur (lecture vidéo interrompue) sont ignorées.
 
 ## Interface (`web/`)

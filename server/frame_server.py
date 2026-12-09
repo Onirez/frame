@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import hashlib
+import hmac
 import logging
 import os
 import re
+import secrets
 import shutil
 import socket
 import sys
@@ -19,7 +21,9 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_ROOT = ROOT / "web"
-UI_FILES = {"index.html", "app.js", "styles.css", "icon.svg", "manifest.webmanifest"}
+UI_FILES = {"index.html", "app.js", "styles.css", "icon.svg", "manifest.webmanifest", "login.html", "login.js"}
+# Seules ces ressources sont accessibles avant d'avoir saisi le mot de passe.
+PUBLIC_PATHS = {"/login.html", "/login.js", "/styles.css", "/icon.svg", "/manifest.webmanifest", "/api/login"}
 
 
 def default_config_dir() -> Path:
@@ -35,6 +39,53 @@ TRASH_ROOT = DOWNLOAD_ROOT / ".trash"
 COOKIE_PATH = CONFIG_DIR / "x_cookies.json"
 HOST = os.environ.get("FRAME_HOST", "127.0.0.1")   # 0.0.0.0 pour ouvrir Frame depuis un téléphone du même Wi-Fi
 PORT = int(os.environ.get("FRAME_PORT", "8765"))
+
+# --- Mot de passe (appareils autres que ce PC, donc le téléphone) ---
+PASSWORD: str | None = os.environ.get("FRAME_PASSWORD") or None   # vide + mode téléphone = généré au démarrage
+PASSWORD_GENERATED = False
+NO_PASSWORD = os.environ.get("FRAME_NO_PASSWORD") == "1"          # désactive la protection (déconseillé)
+TRUST_LOCAL = os.environ.get("FRAME_TRUST_LOCAL") != "0"   # ce PC (localhost) n'a jamais besoin du mot de passe (le test désactive ça)
+AUTH_COOKIE = "frame_auth"
+AUTH_DAYS = 30
+MAX_FAILS = 5
+auth_tokens: dict[str, float] = {}
+login_fails: dict[str, tuple[int, float]] = {}
+auth_lock = threading.Lock()
+LOCAL_IPS: set[str] = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # sans 0/O/1/I/L : facile à taper sur téléphone
+
+
+def generate_password() -> str:
+    raw = "".join(secrets.choice(PASSWORD_ALPHABET) for _ in range(8))
+    return f"{raw[:4]}-{raw[4:]}"
+
+
+def auth_required() -> bool:
+    return bool(PASSWORD) and not NO_PASSWORD
+
+
+def password_matches(candidate: str) -> bool:
+    """Comparaison en temps constant. Un mot de passe généré se tape sans tenir compte de la casse ni du tiret."""
+    if not PASSWORD:
+        return False
+    expected, given = PASSWORD, candidate.strip()
+    if PASSWORD_GENERATED:
+        expected = expected.replace("-", "").upper()
+        given = given.replace("-", "").replace(" ", "").upper()
+    return hmac.compare_digest(expected.encode(), given.encode())
+
+
+def token_valid(token: str | None) -> bool:
+    if not token:
+        return False
+    with auth_lock:
+        expires = auth_tokens.get(token)
+        if expires is None:
+            return False
+        if expires < time.time():
+            auth_tokens.pop(token, None)
+            return False
+        return True
 MEDIA_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".mov", ".webm"}
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{1,15}$")
 ID_RE = re.compile(r"^\d{5,30}$")
@@ -56,12 +107,14 @@ hash_cache_lock = threading.Lock()
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
 
 
-def json_response(handler: SimpleHTTPRequestHandler, payload: dict, status: int = 200) -> None:
+def json_response(handler: SimpleHTTPRequestHandler, payload: dict, status: int = 200, headers: dict | None = None) -> None:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Content-Length", str(len(body)))
     handler.send_header("Cache-Control", "no-store")
+    for key, value in (headers or {}).items():
+        handler.send_header(key, value)
     handler.end_headers()
     handler.wfile.write(body)
 
@@ -634,6 +687,74 @@ class FrameHandler(SimpleHTTPRequestHandler):
             return str(WEB_ROOT / name)
         return super().translate_path(path)
 
+    # ---------- mot de passe ----------
+    def is_local(self) -> bool:
+        return TRUST_LOCAL and self.client_address[0] in LOCAL_IPS
+
+    def auth_cookie(self) -> str | None:
+        match = re.search(r"(?:^|;[ ]*)%s=([A-Za-z0-9_-]+)" % AUTH_COOKIE, self.headers.get("Cookie", ""))
+        return match.group(1) if match else None
+
+    def gate(self) -> bool:
+        """True = la requête peut continuer. Sinon la réponse (page de connexion ou 401) est déjà envoyée."""
+        if not auth_required() or self.is_local() or token_valid(self.auth_cookie()):
+            return True
+        path = urlparse(self.path).path
+        if path in PUBLIC_PATHS:
+            return True
+        if path.startswith("/api/") or self.command == "POST":
+            json_response(self, {"message": "Mot de passe requis.", "auth_required": True}, 401)
+        else:
+            self.send_response(302)
+            self.send_header("Location", "/login.html")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+        return False
+
+    def handle_login(self) -> None:
+        ip = self.client_address[0]
+        now = time.time()
+        with auth_lock:
+            fails, locked_until = login_fails.get(ip, (0, 0.0))
+        if locked_until > now:
+            json_response(self, {"message": f"Trop d'essais. Réessaie dans {int(locked_until - now) + 1} s."}, 429)
+            return
+        try:
+            length = min(int(self.headers.get("Content-Length", "0")), 1024)
+            candidate = str(json.loads(self.rfile.read(length).decode("utf-8")).get("password", ""))
+        except (ValueError, UnicodeDecodeError):
+            json_response(self, {"message": "Requête invalide."}, 400)
+            return
+        if password_matches(candidate):
+            token = secrets.token_urlsafe(32)
+            with auth_lock:
+                login_fails.pop(ip, None)
+                auth_tokens[token] = now + AUTH_DAYS * 86400
+                for old, expires in list(auth_tokens.items()):
+                    if expires < now:
+                        auth_tokens.pop(old, None)
+            cookie = f"{AUTH_COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={AUTH_DAYS * 86400}"
+            json_response(self, {"ok": True}, 200, {"Set-Cookie": cookie})
+            return
+        fails += 1
+        locked = now + min(900, 30 * 2 ** (fails - MAX_FAILS)) if fails >= MAX_FAILS else 0.0
+        with auth_lock:
+            login_fails[ip] = (fails, locked)
+        time.sleep(0.4)  # ralentit les essais en rafale
+        left = max(0, MAX_FAILS - fails)
+        message = "Mot de passe incorrect." if left else "Trop d'essais. Patiente un peu avant de réessayer."
+        json_response(self, {"message": message, "left": left}, 401)
+
+    def handle_lock(self) -> None:
+        token = self.auth_cookie()
+        with auth_lock:
+            auth_tokens.pop(token or "", None)
+        json_response(self, {"ok": True}, 200, {"Set-Cookie": f"{AUTH_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"})
+
+    def do_HEAD(self) -> None:  # noqa: N802 - stdlib handler API
+        if self.gate():
+            super().do_HEAD()
+
     def list_directory(self, path):
         self.send_error(404, "Not found")  # pas de liste des dossiers de la bibliothèque
         return None
@@ -707,6 +828,8 @@ class FrameHandler(SimpleHTTPRequestHandler):
             remaining -= len(chunk)
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib handler API
+        if not self.gate():
+            return
         parsed = urlparse(self.path)
         if parsed.path == "/api/files":
             files, duplicates = list_files()
@@ -725,12 +848,20 @@ class FrameHandler(SimpleHTTPRequestHandler):
             json_response(self, {"jobs": queue_snapshot()})
             return
         if parsed.path == "/api/session":
-            json_response(self, {"connected": is_connected()})
+            json_response(self, {"connected": is_connected(), "remote_locked": auth_required() and not self.is_local()})
             return
         super().do_GET()
 
     def do_POST(self) -> None:  # noqa: N802 - stdlib handler API
+        if not self.gate():
+            return
         route = urlparse(self.path).path
+        if route == "/api/login":
+            self.handle_login()
+            return
+        if route == "/api/lock":
+            self.handle_lock()
+            return
         if route not in {"/api/download", "/api/delete", "/api/delete-archive", "/api/queue-remove", "/api/queue-clear", "/api/connect", "/api/disconnect"}:
             json_response(self, {"message": "Route inconnue."}, 404)
             return
@@ -827,18 +958,24 @@ def lan_addresses() -> list[str]:
 
 def parse_args(argv: list[str]) -> None:
     """--phone : ouvre Frame au réseau local pour l'utiliser depuis un téléphone. --port N : change le port."""
-    global HOST, PORT
+    global HOST, PORT, PASSWORD, NO_PASSWORD
     args = list(argv)
     while args:
         arg = args.pop(0)
         if arg in ("--phone", "--lan"):
             HOST = "0.0.0.0"
+        elif arg == "--password" and args:
+            PASSWORD = args.pop(0)
+        elif arg == "--no-password":
+            NO_PASSWORD = True
         elif arg == "--port" and args:
             PORT = int(args.pop(0))
         elif arg in ("-h", "--help"):
-            print("Usage : python server/frame_server.py [--phone] [--port N]\n"
-                  "  --phone   accessible depuis un téléphone du même Wi-Fi (sinon : cet ordinateur seulement)\n"
-                  "  --port N  port d'écoute (8765 par défaut)")
+            print("Usage : python server/frame_server.py [--phone] [--password MOT_DE_PASSE | --no-password] [--port N]\n"
+                  "  --phone               accessible depuis un téléphone du même Wi-Fi (sinon : cet ordinateur seulement)\n"
+                  "  --password MDP        mot de passe demandé aux autres appareils (généré si absent, ou via FRAME_PASSWORD)\n"
+                  "  --no-password         pas de mot de passe (déconseillé)\n"
+                  "  --port N              port d'écoute (8765 par défaut)")
             raise SystemExit(0)
         else:
             raise SystemExit(f"Option inconnue : {arg} (voir --help)")
@@ -874,10 +1011,13 @@ def print_banner(phone_addresses: list[str] | None) -> None:
             print("   " + paint(dim, label) + paint(green, f"http://{ip}:{PORT}"))
     print("   " + paint(dim, "Bibliothèque ") + str(DOWNLOAD_ROOT))
     print()
-    if phone_addresses is not None:
+    if phone_addresses is not None and auth_required():
+        print("   " + paint(dim, "Mot de passe  ") + paint(yellow + ";1", PASSWORD))
+        print("   " + paint(dim, "Le téléphone le demande à la première visite (ce PC n'en a pas besoin)."))
+        print("   " + paint(dim, "Téléphone : même Wi-Fi que ce PC, puis ouvre l'adresse verte."))
+    elif phone_addresses is not None:
         print("   " + paint(yellow, "▲ Pas de mot de passe : toute personne de ce réseau peut voir ta"))
         print("   " + paint(yellow, "  bibliothèque et utiliser ta session X. Wi-Fi de confiance uniquement."))
-        print("   " + paint(dim, "  Sur le téléphone : même Wi-Fi que ce PC, puis ouvre l'adresse verte."))
     else:
         print("   " + paint(dim, "Pour l'ouvrir sur un téléphone : relance avec --phone (ou start.bat → T)."))
     print()
@@ -892,6 +1032,10 @@ def main() -> None:
         except (AttributeError, OSError):
             pass
     parse_args(sys.argv[1:])
+    global PASSWORD, PASSWORD_GENERATED
+    if HOST == "0.0.0.0" and not NO_PASSWORD and not PASSWORD:
+        PASSWORD, PASSWORD_GENERATED = generate_password(), True   # protégé par défaut dès qu'on ouvre au réseau
+    LOCAL_IPS.update(lan_addresses())  # ouvrir Frame par l'adresse du réseau depuis ce PC reste « local »
     DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
     load_hash_cache()
     handler = lambda *args, **kwargs: FrameHandler(*args, directory=str(DOWNLOAD_ROOT), **kwargs)
