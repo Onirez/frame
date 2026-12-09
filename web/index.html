@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <meta name="color-scheme" content="dark">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Frame">
+    <title>Frame — Téléchargeur X</title>
+    <link rel="icon" href="./icon.svg?v=107" type="image/svg+xml">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="./styles.css?v=115">
+      </head>
+  <body>
+    <a class="skip-link" href="#downloadCard">Aller au contenu</a>
+
+    <header class="site-header">
+      <div class="site-header-panel" aria-hidden="true"></div>
+      <svg class="site-header-curve" viewBox="0 0 400 44" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M410 0H1.5" stroke="var(--chrome)" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M0 0q10 0 20 10l24 24q10 10 20 10H410V0Z" fill="var(--chrome)"/><path d="M0 0q10 0 20 10l24 24q10 10 20 10H410" stroke="var(--border)" vector-effect="non-scaling-stroke"/></svg>
+      <a class="site-brand" href="./" aria-label="Frame, accueil">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v7.2M8.9 12.3 12 15.4l3.1-3.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="brand-name">Frame</span>
+      </a>
+      <nav class="site-nav" aria-label="Navigation principale">
+        <a class="is-active" href="#downloadCard">Accueil</a>
+        <a href="#library">Bibliothèque</a>
+      </nav>
+      <div class="site-actions">
+        <div class="account-menu is-off" id="accountMenu">
+          <button class="account-button" id="accountButton" type="button" aria-haspopup="menu" aria-expanded="false"><i></i><span id="accountLabel">Non connecté</span><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="account-popover" id="accountPopover" role="menu" aria-labelledby="accountButton" hidden>
+            <div id="accountOff">
+              <div class="account-head">
+                <span class="account-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+                <span class="account-head-text"><b>Compte X non connecté</b><small>Frame télécharge avec ta propre session</small></span>
+              </div>
+              <div class="account-sep" role="separator"></div>
+              <button type="button" role="menuitem" class="account-item" id="connectMenuButton">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span><b>Connecter mon compte X</b><small>Avec tes cookies auth_token et ct0</small></span>
+              </button>
+            </div>
+            <div id="accountOn" hidden>
+            <div class="account-head">
+              <span class="account-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+              <span class="account-head-text"><b>Compte X connecté</b><small id="accountIdle">Session enregistrée sur ce PC</small></span>
+            </div>
+            <div class="account-sep" role="separator"></div>
+            <button type="button" role="menuitem" class="account-item" id="logoutButton">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span><b>Se déconnecter</b><small>Tu pourras te reconnecter à tout moment</small></span>
+            </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </header>
+
+    <main>
+      <section class="stage" aria-labelledby="tool-title">
+        <div class="hero" id="downloadCard">
+          <div class="grain" aria-hidden="true"></div>
+          <div class="hero-glow" aria-hidden="true"></div>
+
+          <div class="hero-inner">
+            <a class="sponsor-pill" href="#library">
+              <span>Local, privé</span><i class="pill-divider"></i><strong>Ta session reste sur ce PC</strong>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+
+            <h1 id="tool-title" class="hero-title">Garde tout.<br>Télécharge mieux.</h1>
+            <p class="hero-sub">Colle un lien X. Frame récupère les photos et vidéos en meilleure qualité, en local, sans détour inutile.</p>
+
+            <div class="mode-switch" role="tablist" aria-label="Type de téléchargement">
+              <button class="mode-button is-active" type="button" role="tab" aria-selected="true" data-source-mode="post">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" stroke="currentColor" stroke-width="1.7"/><path d="m8 15 2.7-3 2.2 2 2.1-2.5L17 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span>Un post</span>
+              </button>
+              <button class="mode-button" type="button" role="tab" aria-selected="false" data-source-mode="account">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 19c.9-3.1 3.1-4.7 6.5-4.7s5.6 1.6 6.5 4.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                <span>Un compte</span>
+              </button>
+            </div>
+
+            <form class="download-form" id="downloadForm">
+              <label class="sr-only" id="inputLabel" for="accountUrl">Lien du post X</label>
+              <div class="input-row">
+                <div class="link-field">
+                  <svg class="link-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.4 13.6a3.1 3.1 0 0 0 4.4 0l2.1-2.1a3.1 3.1 0 0 0-4.4-4.4l-1.2 1.2M13.6 10.4a3.1 3.1 0 0 0-4.4 0l-2.1 2.1a3.1 3.1 0 0 0 4.4 4.4l1.2-1.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <input id="accountUrl" name="accountUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://x.com/nom/status/…" required>
+                  <button class="clear-button" id="clearUrl" type="button" aria-label="Effacer le lien" hidden>×</button>
+                </div>
+                <button class="btn btn-primary" id="submitButton" type="submit"><span>Récupérer</span><i>↗</i></button>
+              </div>
+              <p class="form-hint" id="formHint">Colle le lien d’un post : tu pourras télécharger chaque photo ou vidéo séparément.</p>
+            </form>
+
+            <ul class="hero-meta">
+              <li><b>POST</b> lien direct</li>
+              <li><b>COMPTE</b> un seul ZIP</li>
+              <li><b>QUALITÉ</b> meilleure dispo</li>
+            </ul>
+            <div class="dock">
+            <div class="notice" id="connectNotice" hidden><b>Compte X non connecté.</b> <span>Frame télécharge avec ta propre session X.</span> <button class="btn btn-secondary" id="connectNoticeButton" type="button">Connecter</button></div>
+            <div class="job-status" id="jobStatus" role="status" aria-live="polite" hidden></div>
+            <div class="queue" id="queue" hidden aria-label="File d’attente des téléchargements"></div>
+            </div>
+          </div>
+          <span class="hero-watermark" aria-hidden="true">FRAME</span>
+        </div>
+      </section>
+
+      <section class="library" id="library" aria-labelledby="library-title">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Local vault</span>
+            <h2 id="library-title">Tout ce qui est à toi.</h2>
+          </div>
+          <div class="section-tools">
+            <span class="chip"><i class="dot"></i>Stockage local · privé</span>
+            <button class="btn btn-secondary" id="refreshButton" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 8a7.5 7.5 0 0 0-13.2-1.5L4 9m0 0V4m0 5h5M5 16a7.5 7.5 0 0 0 13.2 1.5L20 15m0 0v5m0-5h-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Actualiser</span></button>
+          </div>
+        </div>
+
+        <div class="overview">
+          <p class="library-summary" id="heroCopy">Chargement de ta bibliothèque…</p>
+          <div class="overview-metrics"><span class="chip chip-mono" id="duplicateSummary">Doublons : —</span><span class="chip chip-mono" id="similarSummary" hidden>Similaires : —</span><span class="chip chip-mono" id="updatedAt">—</span></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div><span class="eyebrow">Packs prêts</span><h3>Archives à télécharger</h3></div>
+            <span class="chip chip-mono" id="archiveCount">—</span>
+          </div>
+          <div class="archive-grid" id="archiveGrid"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div><span class="eyebrow">Aperçu rapide</span><h3>Fichiers individuels</h3></div>
+            <span class="chip chip-mono" id="fileCount">—</span>
+          </div>
+          <div class="toolbar">
+            <div class="filter-row" role="tablist" aria-label="Filtrer les fichiers">
+              <button class="filter-button is-active" type="button" role="tab" aria-selected="true" data-filter="all">Tout</button>
+              <button class="filter-button" type="button" role="tab" aria-selected="false" data-filter="image">Images</button>
+              <button class="filter-button" type="button" role="tab" aria-selected="false" data-filter="video">Vidéos</button>
+              <button class="filter-button" id="duplicateFilter" type="button" role="tab" aria-selected="false" data-filter="duplicate" hidden>Doublons</button>
+              <button class="filter-button" id="similarFilter" type="button" role="tab" aria-selected="false" data-filter="similar" hidden>Similaires</button>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn btn-secondary" id="cleanupDuplicatesButton" type="button" hidden>Nettoyer les doublons</button>
+              <button class="btn btn-secondary" id="cleanupSimilarButton" type="button" hidden>Nettoyer les similaires</button>
+              <div class="selection-tools" id="selectionTools" hidden><span id="selectionCount">0 sélectionné</span><button class="btn btn-danger" id="deleteSelectedButton" type="button">Supprimer</button></div>
+              <div class="sort-menu" id="sortMenu">
+                <button class="btn btn-secondary sort-button" id="sortButton" type="button" aria-haspopup="listbox" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 5v14m0 0-3-3m3 3 3-3M17 19V5m0 0-3 3m3-3 3 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span id="sortLabel">Posts récents</span>
+                  <svg class="sort-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="sort-list" id="sortList" role="listbox" aria-label="Trier les fichiers" hidden>
+                  <li role="option" tabindex="-1" data-sort="post-desc"><span>Posts récents</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+                  <li role="option" tabindex="-1" data-sort="post-asc"><span>Posts anciens</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+                  <li role="option" tabindex="-1" data-sort="dl-desc"><span>Derniers téléchargés</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+                  <li role="option" tabindex="-1" data-sort="dl-asc"><span>Premiers téléchargés</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+                  <li role="option" tabindex="-1" data-sort="size-desc"><span>Plus lourds</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+                  <li role="option" tabindex="-1" data-sort="size-asc"><span>Plus légers</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+                </ul>
+              </div>
+              <button class="btn btn-secondary" id="selectToggle" type="button" aria-pressed="false">Sélectionner</button>
+            </div>
+          </div>
+          <div class="media-grid" id="mediaGrid" aria-live="polite"></div>
+          <button class="btn btn-secondary load-more" id="loadMoreButton" type="button" hidden>Afficher plus</button>
+          <div class="empty-state" id="emptyState" hidden><span>✦</span><p>Aucun fichier dans ce filtre.</p></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer"><span>Frame · meilleure qualité disponible sur X</span><span>Local, simple, à toi.</span></footer>
+
+    <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+      <div class="lightbox-backdrop" data-lightbox-close></div>
+      <div class="lightbox-panel" id="lightboxPanel" tabindex="-1">
+        <div class="lightbox-toolbar">
+          <div><span class="eyebrow">Aperçu</span><strong id="lightboxTitle">Média</strong></div>
+          <div class="lightbox-actions"><button class="icon-button" id="previousMedia" type="button" aria-label="Média précédent">←</button><button class="icon-button" id="nextMedia" type="button" aria-label="Média suivant">→</button><button class="icon-button lightbox-delete" id="lightboxDelete" type="button" aria-label="Supprimer ce fichier" title="Supprimer ce fichier"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14M10 11v6M14 11v6M9 7l.6-2h4.8L15 7M7 7l.8 12h8.4L17 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><a class="btn btn-primary" id="lightboxDownload" href="#" download><span>Télécharger</span><i>↗</i></a><button class="icon-button" id="closeLightbox" type="button" aria-label="Fermer">×</button></div>
+        </div>
+        <div class="lightbox-stage" id="lightboxStage"></div>
+        <div class="zoom-controls" id="zoomControls" hidden>
+          <button type="button" id="zoomOut" aria-label="Dézoomer">−</button>
+          <button type="button" id="zoomReset" aria-label="Taille d’origine">100%</button>
+          <button type="button" id="zoomIn" aria-label="Zoomer">+</button>
+        </div>
+        <div class="lightbox-meta" id="lightboxMeta">—</div>
+      </div>
+    </div>
+
+    <div class="confirm-layer" id="deleteDialog" hidden role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+      <div class="confirm-card"><span class="confirm-icon">!</span><h2 id="deleteTitle">Supprimer les médias sélectionnés&nbsp;?</h2><p id="deleteDescription">Ils seront déplacés dans la corbeille locale de Frame. Rien ne sera supprimé automatiquement.</p><div class="confirm-actions"><button class="btn btn-secondary" id="cancelDelete" type="button">Annuler</button><button class="btn btn-danger-solid" id="confirmDelete" type="button">Déplacer vers la corbeille</button></div></div>
+    </div>
+
+    <div class="confirm-layer" id="connectDialog" hidden role="dialog" aria-modal="true" aria-labelledby="connectTitle">
+      <form class="confirm-card connect-card" id="connectForm" autocomplete="off">
+        <h2 id="connectTitle">Connecte ton compte X</h2>
+        <p>Frame télécharge avec ta session X. Ces deux valeurs sont enregistrées <b>sur ce PC</b> (jamais envoyées ailleurs) et tu restes connecté <b>jusqu’à ce que tu te déconnectes</b>.</p>
+        <ol class="connect-steps">
+          <li>Ouvre <b>x.com</b> connecté, puis les outils de ton navigateur (F12).</li>
+          <li><b>Application</b> (Chrome/Edge) ou <b>Stockage</b> (Firefox) → <b>Cookies</b> → <b>https://x.com</b>.</li>
+          <li>Copie la valeur des cookies <code>auth_token</code> et <code>ct0</code>.</li>
+        </ol>
+        <label class="field-label" for="authToken">auth_token</label>
+        <input class="text-field" id="authToken" name="authToken" type="password" autocomplete="off" spellcheck="false" required>
+        <label class="field-label" for="ct0Token">ct0</label>
+        <input class="text-field" id="ct0Token" name="ct0Token" type="password" autocomplete="off" spellcheck="false" required>
+        <p class="connect-warning">Utilise de préférence un compte secondaire : télécharger en masse peut contredire les conditions de X. Tu en es responsable.</p>
+        <p class="connect-error" id="connectError" role="alert" hidden></p>
+        <div class="confirm-actions"><button class="btn btn-secondary" id="connectCancel" type="button">Fermer</button><button class="btn btn-secondary" id="disconnectButton" type="button" hidden>Déconnecter</button><button class="btn btn-primary" id="connectSubmit" type="submit"><span>Connecter</span></button></div>
+      </form>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="./app.js?v=115" defer></script>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+# Frame
+library/
+__pycache__/
+*.pyc
+.env
+.venv/
+.trash/
+x_cookies.json
+hash_cache.json

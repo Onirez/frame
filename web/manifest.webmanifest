@@ -1,0 +1,13 @@
+{
+  "name": "Frame — Téléchargeur X",
+  "short_name": "Frame",
+  "start_url": "./index.html?v=21",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "lang": "fr",
+  "icons": [
+    { "src": "./icon.svg?v=22", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
