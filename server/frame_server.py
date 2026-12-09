@@ -981,6 +981,16 @@ def parse_args(argv: list[str]) -> None:
             raise SystemExit(f"Option inconnue : {arg} (voir --help)")
 
 
+# --- Terminal : même direction artistique que le site (sombre, gris/blanc, un seul accent vert) ---
+def _rgb(r: int, g: int, b: int) -> str:
+    return f"38;2;{r};{g};{b}"
+
+
+FG, MUTED, FAINT, LINE = _rgb(250, 250, 250), _rgb(161, 161, 161), _rgb(118, 118, 118), _rgb(58, 58, 58)
+GREEN, AMBER = _rgb(34, 197, 94), _rgb(245, 158, 11)
+CARD_WIDTH = 52
+
+
 def make_painter():
     """Couleurs ANSI quand la sortie est un terminal (désactivées si NO_COLOR est défini ou si la sortie est redirigée)."""
     use = sys.stdout.isatty() and "NO_COLOR" not in os.environ
@@ -993,35 +1003,56 @@ def make_painter():
     return paint, use
 
 
-def print_banner(phone_addresses: list[str] | None) -> None:
+def _row(paint, left: list, right: list | None = None, width: int = CARD_WIDTH) -> str:
+    """Une ligne de la carte : texte à gauche, texte à droite, bordures arrondies."""
+    right = right or []
+    used = sum(len(t) for _, t in left) + sum(len(t) for _, t in right)
+    gap = " " * max(1, width - used)
+    body = "".join(paint(c, t) for c, t in left) + gap + "".join(paint(c, t) for c, t in right)
+    return "   " + paint(LINE, "│") + body + paint(LINE, "│")
+
+
+def _short(path: str, limit: int = 36) -> str:
+    return path if len(path) <= limit else "…" + path[-(limit - 1):]
+
+
+def print_banner(phone_addresses: list[str] | None, password: str | None = None, library: str = "", online: bool = True) -> None:
     paint, color = make_painter()
-    dim, bold, green, yellow = "90", "97;1", "92;1", "33"
+    bold = lambda c: "1;" + c  # noqa: E731
     if color:
         print("\033]0;Frame\a", end="")  # titre de la fenêtre
+    width = CARD_WIDTH
     print()
-    print("   " + paint(bold, "▛▀▜") + "  " + paint(bold, "Frame"))
-    print("   " + paint(bold, "▙▄▟") + "  " + paint(dim, "Garde tout. Télécharge mieux."))
+    print("   " + paint(LINE, "╭" + "─" * width + "╮"))
+    print(_row(paint, [(bold(FG), "  ╭↓╮  Frame")], [(GREEN, "●"), (FAINT, " EN LIGNE  ")] if online else None))
+    print(_row(paint, [(bold(FG), "  ╰─╯  "), (MUTED, "Garde tout. Télécharge mieux.")]))
+    print("   " + paint(LINE, "╰" + "─" * width + "╯"))
     print()
-    print("   " + paint(green, "●") + " " + paint(bold, "En ligne"))
-    print()
-    print("   " + paint(dim, "Ordinateur   ") + paint(bold, f"http://localhost:{PORT}"))
+
+    def line(label: str, value: str, value_code: str = FG, note: str = "") -> None:
+        text = "   " + paint(FAINT, f"{label:<14}") + paint(value_code, value)
+        print(text + (("  " + paint(FAINT, note)) if note else ""))
+
+    line("ORDINATEUR", f"http://localhost:{PORT}", bold(FG))
     if phone_addresses is not None:
         for index, ip in enumerate(phone_addresses or ["<adresse-du-pc>"]):
-            label = "Téléphone    " if index == 0 else "             "
-            print("   " + paint(dim, label) + paint(green, f"http://{ip}:{PORT}"))
-    print("   " + paint(dim, "Bibliothèque ") + str(DOWNLOAD_ROOT))
+            line("TÉLÉPHONE" if index == 0 else "", f"http://{ip}:{PORT}", bold(GREEN))
+        if password:
+            line("MOT DE PASSE", password, bold(AMBER), "demandé au téléphone")
+        else:
+            line("ATTENTION", "aucun mot de passe", bold(AMBER))
+    line("BIBLIOTHÈQUE", _short(library or str(DOWNLOAD_ROOT)), MUTED)
     print()
-    if phone_addresses is not None and auth_required():
-        print("   " + paint(dim, "Mot de passe  ") + paint(yellow + ";1", PASSWORD))
-        print("   " + paint(dim, "Le téléphone le demande à la première visite (ce PC n'en a pas besoin)."))
-        print("   " + paint(dim, "Téléphone : même Wi-Fi que ce PC, puis ouvre l'adresse verte."))
-    elif phone_addresses is not None:
-        print("   " + paint(yellow, "▲ Pas de mot de passe : toute personne de ce réseau peut voir ta"))
-        print("   " + paint(yellow, "  bibliothèque et utiliser ta session X. Wi-Fi de confiance uniquement."))
+    print("   " + paint(LINE, "─" * (width + 2)))
+    if phone_addresses is None:
+        print("   " + paint(FAINT, "Téléphone ? Relance avec --phone, ou start.bat puis T."))
+    elif password:
+        print("   " + paint(FAINT, "Téléphone : même Wi-Fi que ce PC."))
+        print("   " + paint(FAINT, "Ce PC n'a pas besoin du mot de passe."))
     else:
-        print("   " + paint(dim, "Pour l'ouvrir sur un téléphone : relance avec --phone (ou start.bat → T)."))
-    print()
-    print("   " + paint(dim, "Ferme cette fenêtre (ou Ctrl+C) pour arrêter Frame."))
+        print("   " + paint(AMBER, "Toute personne de ce réseau peut voir ta"))
+        print("   " + paint(AMBER, "bibliothèque et utiliser ta session X."))
+    print("   " + paint(FAINT, "Ctrl+C ou fermer cette fenêtre pour arrêter Frame."))
     print(flush=True)
 
 
@@ -1040,7 +1071,7 @@ def main() -> None:
     load_hash_cache()
     handler = lambda *args, **kwargs: FrameHandler(*args, directory=str(DOWNLOAD_ROOT), **kwargs)
     server = ReusableThreadingHTTPServer((HOST, PORT), handler)
-    print_banner(lan_addresses() if HOST == "0.0.0.0" else None)
+    print_banner(lan_addresses() if HOST == "0.0.0.0" else None, PASSWORD if auth_required() else None)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

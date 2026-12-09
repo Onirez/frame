@@ -10,12 +10,17 @@ rem         start.bat pc       -> cet ordinateur seulement, sans question
 rem         start.bat phone    -> ordinateur + telephone, sans question (mot de passe genere,
 rem                               ou celui de la variable FRAME_PASSWORD)
 
-rem Couleurs (sequences ANSI, Windows 10+)
+rem Couleurs : meme palette que le site (gris/blanc + un seul accent vert), sequences ANSI 24 bits (Windows 10+)
 for /f %%a in ('echo prompt $E ^| cmd') do set "ESC=%%a"
-set "DIM=%ESC%[90m"
-set "BOLD=%ESC%[97;1m"
-set "GREEN=%ESC%[92;1m"
-set "RESET=%ESC%[0m"
+set "R=%ESC%[0m"
+set "B=%ESC%[1m"
+set "FG=%ESC%[38;2;250;250;250m"
+set "MUTED=%ESC%[38;2;161;161;161m"
+set "FAINT=%ESC%[38;2;118;118;118m"
+set "LINE=%ESC%[38;2;58;58;58m"
+set "GREEN=%ESC%[38;2;34;197;94m"
+set "AMBER=%ESC%[38;2;245;158;11m"
+set "KEY=%ESC%[30;48;2;250;250;250m"
 
 set "FLAGS="
 if /i "%~1"=="phone" goto run
@@ -23,29 +28,46 @@ if /i "%~1"=="pc" goto run
 
 cls
 echo.
-echo    %BOLD%▛▀▜  Frame%RESET%
-echo    %BOLD%▙▄▟%RESET%  %DIM%Garde tout. Télécharge mieux.%RESET%
+echo    %LINE%╭────────────────────────────────────────────────────╮%R%
+echo    %LINE%│%R%  %B%%FG%╭↓╮  Frame%R%                                        %LINE%│%R%
+echo    %LINE%│%R%  %B%%FG%╰─╯  %R%%MUTED%Garde tout. Télécharge mieux.%R%                %LINE%│%R%
+echo    %LINE%╰────────────────────────────────────────────────────╯%R%
 echo.
-echo    Comment veux-tu l'utiliser ?
+echo    %FAINT%COMMENT VEUX-TU L'UTILISER ?%R%
 echo.
-echo      %BOLD%P%RESET%   Cet ordinateur seulement     %DIM%le plus sûr · par défaut%RESET%
-echo      %BOLD%T%RESET%   Ordinateur + téléphone       %DIM%même Wi-Fi · protégé par un mot de passe%RESET%
+echo      %KEY% P %R%  %B%%FG%Cet ordinateur seulement%R%
+echo             %FAINT%Le plus sûr · choix par défaut%R%
 echo.
-choice /c PT /t 6 /d P /n /m "   Ton choix (P ou T, P dans 6 s) : " >nul
+echo      %KEY% T %R%  %B%%FG%Ordinateur + téléphone%R%
+echo             %FAINT%Même Wi-Fi · protégé par un mot de passe%R%
+echo.
+echo    %LINE%──────────────────────────────────────────────────────%R%
+<nul set /p "=   %FAINT%P dans 6 s · appuie sur %FG%P%FAINT% ou %FG%T%FAINT% %R%"
+choice /c PT /t 6 /d P /n >nul
 if errorlevel 2 goto askpw
 goto go
+
 :askpw
 set "FLAGS=--phone"
+cls
 echo.
+echo    %LINE%╭────────────────────────────────────────────────────╮%R%
+echo    %LINE%│%R%  %B%%FG%╭↓╮  Frame%R%                                        %LINE%│%R%
+echo    %LINE%│%R%  %B%%FG%╰─╯  %R%%MUTED%Garde tout. Télécharge mieux.%R%                %LINE%│%R%
+echo    %LINE%╰────────────────────────────────────────────────────╯%R%
 echo.
-echo    Mot de passe pour le téléphone :
+echo    %FAINT%MOT DE PASSE DU TÉLÉPHONE%R%
 echo.
-echo      %BOLD%Entrée%RESET%   en générer un automatiquement   %DIM%recommandé%RESET%
-echo      %BOLD%-%RESET%        aucun mot de passe               %DIM%déconseillé%RESET%
-echo      %DIM%ou tape le tien puis Entrée%RESET%
+echo      %KEY% ↵ %R%  %B%%FG%En générer un automatiquement%R%
+echo             %FAINT%Recommandé · affiché dans la fenêtre%R%
+echo.
+echo      %KEY% - %R%  %B%%FG%Aucun mot de passe%R%
+echo             %AMBER%Déconseillé · tout le Wi-Fi peut entrer%R%
+echo.
+echo             %FAINT%ou tape le tien puis Entrée%R%
 echo.
 set "PW="
-set /p "PW=   > "
+set /p "PW=   %GREEN%›%R% "
 if "%PW%"=="-" set "FLAGS=--phone --no-password"
 if defined PW if not "%PW%"=="-" set "FRAME_PASSWORD=%PW%"
 goto go
@@ -54,12 +76,12 @@ if /i "%~1"=="phone" set "FLAGS=--phone"
 :go
 py -3 -c "import gallery_dl" >nul 2>&1 || (
   echo.
-  echo    %DIM%Premier lancement : installation de gallery-dl…%RESET%
+  echo    %FAINT%Premier lancement : installation de gallery-dl…%R%
   py -3 -m pip install -r requirements.txt
 )
 cls
 start "" /b cmd /c "timeout /t 2 /nobreak >nul & start "" http://localhost:8765"
 py -3 server\frame_server.py %FLAGS%
 echo.
-echo    %DIM%Frame s'est arrêté. Appuie sur une touche pour fermer.%RESET%
+echo    %FAINT%Frame s'est arrêté. Appuie sur une touche pour fermer.%R%
 pause >nul

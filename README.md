@@ -76,7 +76,11 @@ Clique sur **Non connecté → Connecter mon compte X**, colle tes deux cookies 
 
 <p align="center"><img src="docs/img/mobile-login.png" width="220" alt="Déverrouillage par mot de passe"> <img src="docs/img/mobile-home.png" width="220" alt="Mobile"> <img src="docs/img/mobile-library.png" width="220" alt="Mobile, bibliothèque"></p>
 
-*Les captures utilisent des images de démonstration générées.*
+**Le terminal** reprend la même direction artistique : choix « ordinateur seulement » ou « ordinateur + téléphone », puis les adresses et le mot de passe quand le téléphone est activé.
+
+![Terminal de Frame](docs/img/terminal.png)
+
+*Les captures utilisent des images de démonstration générées ; celle du terminal est une reproduction fidèle des couleurs et du texte réellement affichés.*
 
 ## Installation
 
