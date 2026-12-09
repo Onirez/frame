@@ -302,13 +302,17 @@ def list_files() -> tuple[list[dict], list[dict]]:
         kind = "video" if extension in {".mp4", ".mov", ".webm"} else "image"
         if extension == ".zip":
             kind = "archive"
+        try:
+            stat = path.stat()
+        except OSError:
+            continue  # supprimé pendant le listage
         item = {
             "name": path.name,
             "type": kind,
             "url": relative_url(path),
-            "size": path.stat().st_size,
-            "mtime": int(path.stat().st_mtime),
-            "downloaded": int(getattr(path.stat(), "st_birthtime", path.stat().st_ctime)),
+            "size": stat.st_size,
+            "mtime": int(stat.st_mtime),
+            "downloaded": int(getattr(stat, "st_birthtime", stat.st_ctime)),
         }
         if path in duplicate_info:
             item["duplicate"] = True
@@ -467,19 +471,21 @@ def sim_attach(items: list[dict], paths: dict[str, Path]) -> None:
     with sim_lock:
         sim_load()
         todo = []
+        sizes: dict[Path, int] = {}
         for item in items:
             path = paths.get(item["url"])
             if path is None or not engine.get(item["type"]):
                 continue
             try:
                 key = sim_key(path)
+                sizes[path] = path.stat().st_size
             except OSError:
                 continue
             if key in sim_cache:
                 item["sim"] = sim_cache[key]
             else:
                 todo.append(path)
-        todo.sort(key=lambda p: (p.suffix.lower() in {".mp4", ".mov", ".webm"}, p.stat().st_size))
+        todo.sort(key=lambda p: (p.suffix.lower() in {".mp4", ".mov", ".webm"}, sizes.get(p, 0)))
         if todo and not sim_running:
             sim_running = True
             sim_pending = len(todo)
@@ -579,10 +585,26 @@ def refresh_archives(owners: set[str]) -> None:
 
 
 
+def move_file(source: Path, destination: Path) -> None:
+    """Déplace un fichier ; sous Windows, un fichier lu un instant par ailleurs (aperçu, ZIP, analyse) est réessayé."""
+    for attempt in range(10):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError:
+            if attempt == 9:
+                raise
+            time.sleep(0.5)
+        except OSError:  # autre disque : copie puis suppression
+            shutil.move(str(source), str(destination))
+            return
+
+
 def move_media_to_trash(relative_urls: list[str]) -> int:
     root = DOWNLOAD_ROOT.resolve()
     trash_batch = TRASH_ROOT / f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
     moved = 0
+    busy = 0
     touched: set[str] = set()
     for raw_url in relative_urls:
         parsed = urlparse(str(raw_url))
@@ -599,7 +621,13 @@ def move_media_to_trash(relative_urls: list[str]) -> int:
         destination = trash_batch / candidate.relative_to(root)
         destination.parent.mkdir(parents=True, exist_ok=True)
         owner = archive_owner(candidate)
-        shutil.move(str(candidate), str(destination))
+        try:
+            move_file(candidate, destination)
+        except FileNotFoundError:
+            continue  # déjà supprimé
+        except PermissionError:
+            busy += 1  # toujours utilisé après plusieurs essais : laissé en place, à refaire
+            continue
         moved += 1
         if owner:
             touched.add(owner)
@@ -607,6 +635,8 @@ def move_media_to_trash(relative_urls: list[str]) -> int:
         refresh_archives(touched)
     if moved == 0 and trash_batch.exists():
         shutil.rmtree(trash_batch, ignore_errors=True)
+    if busy and moved == 0:
+        raise PermissionError(f"{busy} fichier(s) utilisé(s) par un autre programme : réessaie dans un instant.")
     return moved
 
 
@@ -1177,6 +1207,9 @@ class FrameHandler(SimpleHTTPRequestHandler):
                 return
         except (ValueError, json.JSONDecodeError) as error:
             json_response(self, {"message": str(error)}, 400)
+            return
+        except PermissionError as error:  # fichier utilisé par un autre programme (Windows)
+            json_response(self, {"message": str(error) or "Fichier utilisé par un autre programme : réessaie."}, 409)
             return
 
         try:

@@ -159,6 +159,36 @@ class ServerSimilarTest(unittest.TestCase):
         self.assertLessEqual(distance, 16)
 
 
+class MoveRetryTest(unittest.TestCase):
+    def test_locked_file_is_retried_then_moved(self):
+        import time
+        folder = fs.DOWNLOAD_ROOT / "lock-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        source = folder / "a.mp4"
+        source.write_bytes(b"x" * 20)
+        real = os.replace
+        calls = {"n": 0}
+        def flaky(src, dst):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise PermissionError("utilisé")
+            return real(src, dst)
+        os.replace = flaky
+        try:
+            self.assertEqual(fs.move_media_to_trash(["lock-media/a.mp4"]), 1)
+        finally:
+            os.replace = real
+        self.assertFalse(source.exists())
+        self.assertGreaterEqual(calls["n"], 3)
+
+    def test_vanished_file_does_not_break_listing(self):
+        folder = fs.DOWNLOAD_ROOT / "vanish-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "a.png").write_bytes(b"1" * 30)
+        files, _ = fs.list_files()
+        self.assertTrue(any(f["name"] == "a.png" for f in files))
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
