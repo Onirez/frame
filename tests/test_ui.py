@@ -272,5 +272,55 @@ class QueueSpinnerTest(UITestCase):
         self.assertGreater(self.count_jumps(break_sync=True), 0)
 
 
+class ThumbnailFallbackTest(UITestCase):
+    """Quand la miniature est impossible, la grille retombe sur le fichier original."""
+
+    def test_image_falls_back_to_the_original_file(self):
+        page = self.browser.new_page(viewport={"width": 1440, "height": 1700})
+        self.addCleanup(page.close)
+        page.route("**/api/thumb*", lambda route: route.fulfill(status=404, content_type="application/json", body="{}"))
+        page.goto(self.base + "/")
+        page.wait_for_selector(".media-card")
+        self.scroll_to_library(page)
+        page.wait_for_function("(() => { const i = document.querySelector('.media-preview img'); return i && !i.src.includes('api/thumb') && i.complete && i.naturalWidth > 0; })()")
+
+    def test_unreadable_video_gets_a_video_player_instead_of_a_broken_image(self):
+        broken = Path(self.tmp.name) / "library" / "demo-media" / "1900000000000000000_1_@demo_2026-12-01.mp4"
+        broken.write_bytes(b"pas une video")  # le serveur répond lui-même 404 pour la miniature
+        self.addCleanup(broken.unlink)
+        page = self.browser.new_page(viewport={"width": 1440, "height": 1700})
+        self.addCleanup(page.close)
+        page.goto(self.base + "/")
+        page.wait_for_selector(".media-card")
+        self.scroll_to_library(page)
+        card = ".media-card[data-media-url*='1900000000000000000']"
+        page.wait_for_selector(card + " video", state="attached")
+        self.assertEqual(page.locator(card + " img").count(), 0)
+
+
+class SmallScreenMenuTest(UITestCase):
+    def test_account_menu_fits_in_a_phone_screen_even_after_scrolling(self):
+        page = self.browser.new_page(viewport={"width": 390, "height": 844})
+        self.addCleanup(page.close)
+        page.goto(self.base + "/")
+        page.wait_for_selector(".media-card")
+        for scroll in (0, 900):
+            page.evaluate("(y) => window.scrollTo(0, y)", scroll)
+            page.wait_for_timeout(300)
+            page.click("#accountButton")
+            page.wait_for_timeout(500)  # fin de l'animation d'ouverture
+            box = page.locator("#accountPopover").bounding_box()
+            self.assertIsNotNone(box)
+            self.assertGreaterEqual(box["x"], 0)
+            self.assertLessEqual(box["x"] + box["width"], 390)
+            self.assertGreaterEqual(box["y"], 40)
+            self.assertLessEqual(box["y"] + box["height"], 844)
+            self.assertTrue(page.evaluate("(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#accountPopover'))",
+                                          [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]))  # rien ne le recouvre
+            page.keyboard.press("Escape")
+            page.click("body", position={"x": 5, "y": 800})
+            page.wait_for_timeout(200)
+
+
 if __name__ == "__main__":
     unittest.main()

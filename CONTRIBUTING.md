@@ -18,14 +18,14 @@ python server/frame_server.py        # http://localhost:8765
 python -m unittest discover -s tests # les tests doivent passer
 ```
 
-Les tests d'interface (glisser pour sélectionner, loader de la file) tournent dans un vrai navigateur et sont **facultatifs** : sans Playwright ils sont simplement ignorés. Pour les lancer :
+Les tests d'interface (glisser pour sélectionner, loader de la file, repli des miniatures, menu sur petit écran) tournent dans un vrai navigateur et sont **facultatifs** : sans Playwright ils sont simplement ignorés. Pour les lancer :
 
 ```bash
 pip install -r requirements-dev.txt
 python -m unittest tests.test_ui     # utilise Edge ou Chrome s'ils sont installés, sinon : playwright install chromium
 ```
 
-Ils démarrent leur propre serveur sur un port libre, avec une bibliothèque de démonstration temporaire : tes médias et ta session ne sont pas touchés. Compte une cinquantaine de secondes.
+Ils démarrent leur propre serveur sur un port libre, avec une bibliothèque de démonstration temporaire : tes médias et ta session ne sont pas touchés. Compte environ une minute.
 
 Python 3.10+. Aucune étape de build : `web/` est du HTML/CSS/JS pur, rechargé en rafraîchissant la page (Ctrl+F5).
 
