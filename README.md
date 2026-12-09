@@ -88,7 +88,7 @@ pip install -r requirements.txt
 python server/frame_server.py          # puis ouvre http://localhost:8765
 ```
 
-Raccourcis : `start.bat` (Windows, double-clic) ou `./start.sh` (Linux/macOS). Ils installent gallery-dl au premier lancement. Pour l'utiliser aussi depuis un téléphone : `start-phone.bat` / `./start-phone.sh` ([détails](#utiliser-frame-sur-téléphone)).
+Raccourci : `start.bat` (Windows, double-clic) ou `./start.sh` (Linux/macOS). Il installe gallery-dl au premier lancement, puis te demande si tu l'utilises **sur cet ordinateur seulement** (par défaut) ou **aussi depuis un téléphone** ([détails](#utiliser-frame-sur-téléphone)).
 
 ## Se connecter à X
 
@@ -100,7 +100,7 @@ La session est enregistrée sur ton ordinateur (voir [Sécurité](#sécurité)) 
 
 L'interface est pensée pour le mobile (visionneuse plein écran, gestes tactiles, barre de sélection). Le serveur tourne sur ton PC, le téléphone n'est qu'un écran :
 
-1. Lance Frame en **mode téléphone** : `start-phone.bat` (Windows) ou `./start-phone.sh` (Linux/macOS) — ou `python server/frame_server.py --phone`.
+1. Lance `start.bat` (Windows) ou `./start.sh` (Linux/macOS) et choisis **T** (ordinateur + téléphone). Pour sauter la question : `start.bat phone` / `./start.sh phone`. Sans le script : `python server/frame_server.py --phone`.
 2. Le terminal affiche l'adresse à ouvrir, par exemple :
    ```
    Sur ton téléphone (même Wi-Fi que ce PC), ouvre :

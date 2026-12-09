@@ -844,23 +844,63 @@ def parse_args(argv: list[str]) -> None:
             raise SystemExit(f"Option inconnue : {arg} (voir --help)")
 
 
+def make_painter():
+    """Couleurs ANSI quand la sortie est un terminal (désactivées si NO_COLOR est défini ou si la sortie est redirigée)."""
+    use = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    if use and os.name == "nt":
+        os.system("")  # active les séquences ANSI de la console Windows
+
+    def paint(code: str, text: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if use else text
+
+    return paint, use
+
+
+def print_banner(phone_addresses: list[str] | None) -> None:
+    paint, color = make_painter()
+    dim, bold, green, yellow = "90", "97;1", "92;1", "33"
+    if color:
+        print("\033]0;Frame\a", end="")  # titre de la fenêtre
+    print()
+    print("   " + paint(bold, "▛▀▜") + "  " + paint(bold, "Frame"))
+    print("   " + paint(bold, "▙▄▟") + "  " + paint(dim, "Garde tout. Télécharge mieux."))
+    print()
+    print("   " + paint(green, "●") + " " + paint(bold, "En ligne"))
+    print()
+    print("   " + paint(dim, "Ordinateur   ") + paint(bold, f"http://localhost:{PORT}"))
+    if phone_addresses is not None:
+        for index, ip in enumerate(phone_addresses or ["<adresse-du-pc>"]):
+            label = "Téléphone    " if index == 0 else "             "
+            print("   " + paint(dim, label) + paint(green, f"http://{ip}:{PORT}"))
+    print("   " + paint(dim, "Bibliothèque ") + str(DOWNLOAD_ROOT))
+    print()
+    if phone_addresses is not None:
+        print("   " + paint(yellow, "▲ Pas de mot de passe : toute personne de ce réseau peut voir ta"))
+        print("   " + paint(yellow, "  bibliothèque et utiliser ta session X. Wi-Fi de confiance uniquement."))
+        print("   " + paint(dim, "  Sur le téléphone : même Wi-Fi que ce PC, puis ouvre l'adresse verte."))
+    else:
+        print("   " + paint(dim, "Pour l'ouvrir sur un téléphone : relance avec --phone (ou start.bat → T)."))
+    print()
+    print("   " + paint(dim, "Ferme cette fenêtre (ou Ctrl+C) pour arrêter Frame."))
+    print(flush=True)
+
+
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # accents et symboles, quelle que soit la console
+        except (AttributeError, OSError):
+            pass
     parse_args(sys.argv[1:])
     DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
     load_hash_cache()
     handler = lambda *args, **kwargs: FrameHandler(*args, directory=str(DOWNLOAD_ROOT), **kwargs)
     server = ReusableThreadingHTTPServer((HOST, PORT), handler)
-    print(f"Frame : http://localhost:{PORT}   (bibliothèque : {DOWNLOAD_ROOT})", flush=True)
-    if HOST == "0.0.0.0":
-        addresses = lan_addresses()
-        print("\nSur ton téléphone (même Wi-Fi que ce PC), ouvre :", flush=True)
-        for ip in addresses or ["<adresse-du-pc>"]:
-            print(f"    http://{ip}:{PORT}", flush=True)
-        print("\nAttention : Frame n'a pas de mot de passe. Toute personne de ce réseau peut voir ta bibliothèque"
-              "\net utiliser ta session X. À utiliser sur un Wi-Fi de confiance uniquement.", flush=True)
-    elif HOST in ("127.0.0.1", "localhost"):
-        print("(Pour l'ouvrir sur un téléphone : relance avec --phone, ou utilise start-phone.)", flush=True)
-    server.serve_forever()
+    print_banner(lan_addresses() if HOST == "0.0.0.0" else None)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n   Frame arrêté. À bientôt !\n")
 
 
 if __name__ == "__main__":
