@@ -1,9 +1,49 @@
-# Frame
+<p align="center">
+  <img src="docs/img/logo.svg" width="84" alt="Logo Frame">
+</p>
 
-**Télécharge les photos et vidéos d'un post ou d'un compte X en meilleure qualité, puis garde-les dans une bibliothèque locale bien rangée.**
-Frame tourne sur ton ordinateur : une page web, un petit serveur Python, et [gallery-dl](https://github.com/mikf/gallery-dl) pour le téléchargement. Rien n'est envoyé ailleurs que vers X.
+<h1 align="center">Frame</h1>
 
-![Accueil](docs/img/home.png)
+<p align="center">
+  <b>Garde tout. Télécharge mieux.</b><br>
+  Récupère les photos et vidéos d'un post ou d'un compte X en qualité maximale,<br>
+  puis retrouve-les dans une bibliothèque locale qui se range toute seule.
+</p>
+
+<p align="center">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white&labelColor=0f0f0f">
+  <img alt="Propulsé par gallery-dl" src="https://img.shields.io/badge/propuls%C3%A9%20par-gallery--dl-22c55e?labelColor=0f0f0f">
+  <img alt="100 % local" src="https://img.shields.io/badge/donn%C3%A9es-100%20%25%20locales-a1a1a1?labelColor=0f0f0f">
+  <img alt="Aucun framework" src="https://img.shields.io/badge/front-sans%20framework-a1a1a1?labelColor=0f0f0f">
+</p>
+
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#fonctionnalités">Fonctionnalités</a> ·
+  <a href="docs/cookies.md">Connexion à X</a> ·
+  <a href="#sécurité">Sécurité</a> ·
+  <a href="docs/architecture.md">Architecture</a>
+</p>
+
+![Accueil de Frame](docs/img/home.png)
+
+## En bref
+
+Colle un lien X, Frame télécharge les médias en meilleure qualité et les range pour toi. Il tourne **sur ton ordinateur** (un serveur Python et une page web, sans compte ni cloud) et utilise [gallery-dl](https://github.com/mikf/gallery-dl) pour parler à X. Tes fichiers et ta session ne quittent jamais ta machine.
+
+- **Télécharge** un post ou un compte entier, avec file d'attente et gestion des limites de X.
+- **Range** : doublons exacts, images et vidéos *similaires* (ré-encodées, recompressées), tris, corbeille locale.
+- **Regarde** : visionneuse fluide, zoom, gestes tactiles, utilisable depuis ton téléphone.
+
+### Démarrage en 30 secondes
+
+```bash
+git clone https://github.com/<ton-compte>/frame.git && cd frame
+pip install -r requirements.txt
+python server/frame_server.py        # puis ouvre http://localhost:8765
+```
+
+Clique sur **Non connecté → Connecter mon compte X**, colle tes deux cookies ([comment faire](docs/cookies.md)), colle un lien : c'est parti.
 
 ## Fonctionnalités
 
