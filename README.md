@@ -15,6 +15,7 @@
 <p align="center">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white&labelColor=0f0f0f">
   <img alt="Propulsé par gallery-dl" src="https://img.shields.io/badge/propuls%C3%A9%20par-gallery--dl-22c55e?labelColor=0f0f0f">
+  <img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-22c55e?labelColor=0f0f0f">
   <img alt="100 % local" src="https://img.shields.io/badge/donn%C3%A9es-100%20%25%20locales-a1a1a1?labelColor=0f0f0f">
   <img alt="Aucun framework" src="https://img.shields.io/badge/front-sans%20framework-a1a1a1?labelColor=0f0f0f">
 </p>
@@ -40,7 +41,7 @@
 ### Démarrage en 30 secondes
 
 ```bash
-git clone https://github.com/<ton-compte>/frame.git && cd frame
+git clone https://github.com/Onirez/frame.git && cd frame
 pip install -r requirements.txt
 python server/frame_server.py        # puis ouvre http://localhost:8765
 ```
@@ -80,7 +81,7 @@ Clique sur **Non connecté → Connecter mon compte X**, colle tes deux cookies 
 Prérequis : **Python 3.10 ou plus récent**. Testé sous Windows 10 ; Linux et macOS devraient fonctionner mais n'ont pas été testés.
 
 ```bash
-git clone https://github.com/<ton-compte>/frame.git
+git clone https://github.com/Onirez/frame.git
 cd frame
 pip install -r requirements.txt
 python server/frame_server.py          # puis ouvre http://localhost:8765
@@ -148,7 +149,7 @@ Structure : `server/frame_server.py` (serveur HTTP standard + file d'attente + g
 **Frame is a free, self-hosted Twitter / X media downloader.** Paste a tweet or profile link and it downloads the original-quality photos and videos (bulk download of a whole account as a single ZIP), with a download queue, rate-limit handling, and a local library that finds **exact duplicates** and **similar (re-encoded) images and videos**. Built on [gallery-dl](https://github.com/mikf/gallery-dl), it runs entirely on your own computer: a small Python server and a dependency-free web UI (mobile friendly). You sign in once with your own X session cookies; nothing is sent anywhere except to x.com.
 
 ```bash
-git clone https://github.com/<your-account>/frame.git && cd frame
+git clone https://github.com/Onirez/frame.git && cd frame
 pip install -r requirements.txt
 python server/frame_server.py        # then open http://localhost:8765
 ```
@@ -157,4 +158,4 @@ python server/frame_server.py        # then open http://localhost:8765
 
 ## Licence
 
-Aucune licence n'est encore choisie : tant qu'elle n'est pas ajoutée, tous droits réservés.
+[MIT](LICENSE) : tu peux utiliser, modifier et redistribuer Frame librement, en conservant la mention de copyright. Fourni sans garantie.
