@@ -2,13 +2,15 @@
   <img src="docs/img/logo.svg" width="84" alt="Logo Frame">
 </p>
 
-<h1 align="center">Frame</h1>
+<h1 align="center">Frame — Twitter / X Media Downloader</h1>
 
 <p align="center">
-  <b>Garde tout. Télécharge mieux.</b><br>
-  Récupère les photos et vidéos d'un post ou d'un compte X en qualité maximale,<br>
-  puis retrouve-les dans une bibliothèque locale qui se range toute seule.
+  <b>Télécharge les photos et vidéos de Twitter (X) en qualité maximale.</b><br>
+  Un post ou un compte entier, avec file d'attente, détection des doublons<br>
+  et bibliothèque locale. Gratuit, open source, 100 % sur ton ordinateur.
 </p>
+
+<p align="center"><i>🇬🇧 <a href="#english">English summary below</a></i></p>
 
 <p align="center">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white&labelColor=0f0f0f">
@@ -29,7 +31,7 @@
 
 ## En bref
 
-Colle un lien X, Frame télécharge les médias en meilleure qualité et les range pour toi. Il tourne **sur ton ordinateur** (un serveur Python et une page web, sans compte ni cloud) et utilise [gallery-dl](https://github.com/mikf/gallery-dl) pour parler à X. Tes fichiers et ta session ne quittent jamais ta machine.
+**Frame est un téléchargeur de vidéos et d'images Twitter / X** : colle le lien d'un tweet ou d'un profil, il télécharge les médias en meilleure qualité et les range pour toi. Il tourne **sur ton ordinateur** (un serveur Python et une page web, sans compte ni cloud) et utilise [gallery-dl](https://github.com/mikf/gallery-dl) pour parler à X. Tes fichiers et ta session ne quittent jamais ta machine.
 
 - **Télécharge** un post ou un compte entier, avec file d'attente et gestion des limites de X.
 - **Range** : doublons exacts, images et vidéos *similaires* (ré-encodées, recompressées), tris, corbeille locale.
@@ -140,6 +142,18 @@ python -m unittest discover -s tests
 ```
 
 Structure : `server/frame_server.py` (serveur HTTP standard + file d'attente + gallery-dl), `web/` (HTML/CSS/JS sans framework ni étape de build), `tests/`, `docs/`. Voir [docs/architecture.md](docs/architecture.md).
+
+## English
+
+**Frame is a free, self-hosted Twitter / X media downloader.** Paste a tweet or profile link and it downloads the original-quality photos and videos (bulk download of a whole account as a single ZIP), with a download queue, rate-limit handling, and a local library that finds **exact duplicates** and **similar (re-encoded) images and videos**. Built on [gallery-dl](https://github.com/mikf/gallery-dl), it runs entirely on your own computer: a small Python server and a dependency-free web UI (mobile friendly). You sign in once with your own X session cookies; nothing is sent anywhere except to x.com.
+
+```bash
+git clone https://github.com/<your-account>/frame.git && cd frame
+pip install -r requirements.txt
+python server/frame_server.py        # then open http://localhost:8765
+```
+
+*The interface is currently in French. Keywords: twitter video downloader, x.com media downloader, download twitter images, bulk twitter downloader, tweet media saver, gallery-dl GUI.*
 
 ## Licence
 
