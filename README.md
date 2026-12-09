@@ -138,6 +138,8 @@ Tout est facultatif (variables d'environnement) :
 
 ## Développement
 
+Les contributions sont les bienvenues : voir [CONTRIBUTING.md](CONTRIBUTING.md). Un bug ? [Ouvre une issue](https://github.com/Onirez/frame/issues/new/choose).
+
 ```bash
 python -m unittest discover -s tests
 ```

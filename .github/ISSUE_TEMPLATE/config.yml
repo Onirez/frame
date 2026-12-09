@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question sur la connexion à X (cookies)
+    url: https://github.com/Onirez/frame/blob/main/docs/cookies.md
+    about: Le guide pas à pas pour trouver auth_token et ct0.

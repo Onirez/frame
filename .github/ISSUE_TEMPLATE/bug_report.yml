@@ -1,0 +1,49 @@
+name: Signaler un bug
+description: Un téléchargement échoue, la page plante, quelque chose ne marche pas comme prévu.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de prendre le temps de signaler un problème.
+        **Ne colle jamais** tes cookies (`auth_token`, `ct0`), ni de capture d'écran qui les montre.
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce qui se passe
+      description: Qu'as-tu fait, qu'attendais-tu, que s'est-il passé ?
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Type de lien concerné
+      description: Un post, un compte, ou rien de précis. Ne donne pas de lien vers un contenu sensible.
+      placeholder: "Un compte (profil public), un post, ..."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages d'erreur
+      description: Le texte affiché dans la file d'attente de la page et/ou dans la fenêtre noire du serveur. Retire tout ce qui est personnel.
+      render: text
+  - type: dropdown
+    id: os
+    attributes:
+      label: Système
+      options: [Windows, macOS, Linux, Autre]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: "Résultat de `python --version` et `pip show gallery-dl`."
+      placeholder: "Python 3.12.4, gallery-dl 1.32.22"
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vérifications
+      options:
+        - label: J'ai essayé `pip install -U gallery-dl` (X change souvent, une mise à jour règle beaucoup de cas).
+        - label: Je n'ai collé aucun cookie ni donnée personnelle.
+          required: true

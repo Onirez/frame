@@ -1,0 +1,21 @@
+name: Proposer une idée
+description: Une fonctionnalité ou une amélioration.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Le besoin
+      description: Quel problème veux-tu résoudre ? Décris la situation plutôt que la solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Ton idée
+      description: Comment imagines-tu que ça marche ? Une maquette ou un exemple aide beaucoup.
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Concerne plutôt
+      options: [Téléchargement, Bibliothèque (tri, doublons, similaires), Visionneuse, Mobile, Interface, Installation, Autre]
