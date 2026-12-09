@@ -4,7 +4,7 @@
 navigateur (web/)  ⇄  server/frame_server.py  →  gallery-dl  →  x.com
                           │
                           ├─ library/   médias, ZIP, .trash
-                          └─ config/    x_cookies.json, hash_cache.json, thumbs/
+                          └─ config/    x_cookies.json, hash_cache.json, similar_cache.json, thumbs/
 ```
 
 ## Serveur (`server/frame_server.py`)
@@ -12,13 +12,14 @@ Python standard (`ThreadingHTTPServer`), un seul fichier. Dépendance requise : 
 
 | Route | Rôle |
 |---|---|
-| `GET /api/files` | médias + groupes de doublons exacts + moteurs disponibles (miniatures, similaires) |
+| `GET /api/files` | médias + groupes de doublons exacts + empreintes de similarité déjà calculées par le serveur (champ `sim`) + moteurs disponibles (miniatures, similaires) |
 | `GET /api/thumb?u=…` | miniature JPEG d'un média (404 si impossible : l'interface retombe sur l'original) |
 | `GET /api/session` | `{connected}` |
 | `POST /api/connect`, `/api/disconnect` | enregistre / supprime la session X |
 | `POST /api/login`, `/api/lock` | mot de passe du mode téléphone : déverrouille / verrouille l'appareil (cookie `frame_auth`) |
 | `POST /api/download` | ajoute un lien à la file (401 si non connecté) |
 | `GET /api/queue`, `POST /api/queue-remove`, `/api/queue-clear` | file d'attente |
+| `GET /api/status?id=…` | état d'un téléchargement (message, médias, octets, durée) |
 | `POST /api/delete`, `/api/delete-archive` | déplace vers `.trash` (409 si un fichier est utilisé ailleurs ; la réponse indique `busy` pour les fichiers restés en place) |
 | autres chemins | interface (`web/`) ou médias (`library/`), avec requêtes *Range* pour les vidéos |
 
@@ -33,7 +34,7 @@ Python standard (`ThreadingHTTPServer`), un seul fichier. Dépendance requise : 
 
 ## Interface (`web/`)
 HTML + CSS + JavaScript sans framework ni build.
-- **Similaires** : empreinte perceptuelle dHash 256 bits calculée par `canvas` (vidéos : image extraite), mise en cache dans `localStorage`, regroupement par union-find.
+- **Similaires** : empreinte perceptuelle dHash 256 bits. Quand Pillow est présent (et ffmpeg pour les vidéos), c'est le **serveur** qui la calcule en arrière-plan (`sim_worker`, cache `similar_cache.json`) et la fournit avec `/api/files` ; sinon le navigateur la calcule par `canvas` (vidéos : image extraite) et la garde dans `localStorage`. Le regroupement se fait dans le navigateur, par union-find.
 - **Performance** : la grille affiche les miniatures du serveur (`/api/thumb`) et n'est reconstruite que si la liste change (jamais derrière la visionneuse) ; sans miniature, vidéos chargées via `IntersectionObserver` ; préchargement des miniatures suivantes en tâche de fond.
 - **Sélection** : en mode « Sélectionner », appui + glissement (souris/stylet) sélectionne la plage de miniatures entre la première et celle sous le curseur, avec défilement automatique aux bords.
 - **Mobile** : visionneuse plein écran, gestes tactiles, barre de sélection fixe.
