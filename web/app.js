@@ -840,7 +840,12 @@ async function loadFiles() {
     window.clearTimeout(loadFiles.archiveTimer);
     if ((state.simEngine || {}).pending > 0) { window.clearTimeout(loadFiles.simTimer); loadFiles.simTimer = window.setTimeout(loadFiles, 5000); }
     if ((payload.archives_updating || []).length) {
-      $("#archiveCount").textContent = "Mise à jour des archives…";
+      const progress = payload.archives_progress || {};
+      const parts = payload.archives_updating.map((name) => {
+        const item = progress[name];
+        return item && item.total ? `@${name} ${item.done}/${item.total} (${Math.round((item.done / item.total) * 100)} %)` : `@${name} …`;
+      });
+      $("#archiveCount").textContent = `Mise à jour des archives · ${parts.join(" · ")}`;
       loadFiles.archiveTimer = window.setTimeout(loadFiles, 3000);
     }
     renderMedia();

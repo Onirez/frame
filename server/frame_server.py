@@ -491,6 +491,7 @@ def sim_attach(items: list[dict], paths: dict[str, Path]) -> None:
 # ---- Archives : après une suppression, le ZIP du compte est reconstruit avec ce qui reste ----
 archive_lock = threading.Lock()
 archives_updating: set[str] = set()   # comptes dont le ZIP est en cours de reconstruction
+archives_progress: dict[str, dict] = {}  # compte -> {done, total} pendant la reconstruction
 archives_dirty: set[str] = set()      # comptes modifiés pendant une reconstruction : on recommence ensuite
 
 
@@ -528,8 +529,10 @@ def rebuild_archive(owner: str) -> None:
     temp = DOWNLOAD_ROOT / f".{owner}-media.zip.tmp"
     try:
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
-            for path in media:
+            archives_progress[owner] = {"done": 0, "total": len(media)}
+            for index, path in enumerate(media, 1):
                 archive.write(path, arcname=path.name)
+                archives_progress[owner]["done"] = index
         for attempt in range(6):  # un téléchargement du ZIP en cours peut le verrouiller un instant (Windows)
             try:
                 os.replace(temp, main)
@@ -556,6 +559,7 @@ def archive_worker(owner: str) -> None:
                 archives_dirty.discard(owner)
                 continue
             archives_updating.discard(owner)
+            archives_progress.pop(owner, None)
             return
 
 
@@ -1094,7 +1098,7 @@ class FrameHandler(SimpleHTTPRequestHandler):
             files, duplicates = list_files()
             with archive_lock:
                 updating = sorted(archives_updating)
-            json_response(self, {"files": files, "duplicates": duplicates, "archives_updating": updating, "similar_engine": sim_engine()})
+            json_response(self, {"files": files, "duplicates": duplicates, "archives_updating": updating, "archives_progress": {k: dict(v) for k, v in archives_progress.items()}, "similar_engine": sim_engine()})
             return
         if parsed.path == "/api/status":
             job_id = parse_qs(parsed.query).get("id", [""])[0]
