@@ -1013,6 +1013,7 @@ function renderQueue() {
   const active = jobs.filter((job) => job.state === "running").length;
   const finished = jobs.filter((job) => job.state === "done" || job.state === "error").length;
   const title = active + waiting ? `File d’attente · ${active + waiting}` : "Téléchargements terminés";
+  const scrolled = box.querySelector(".queue-list")?.scrollTop || 0;  // la liste est refaite chaque seconde
   box.innerHTML = `
     <div class="queue-head"><span>${title}</span>${finished ? '<button type="button" class="queue-clear" data-queue-clear>Vider</button>' : ""}</div>
     <ul class="queue-list">${jobs.map((job) => {
@@ -1024,6 +1025,7 @@ function renderQueue() {
       return `<li class="queue-item is-${job.state}${job.waiting ? " is-waiting" : ""}"><span class="queue-status" aria-hidden="true"></span><div class="queue-main"><b>${escapeHtml(job.source || "Téléchargement")}</b><small>${escapeHtml(note)}</small></div>${stats}${action}</li>`;
     }).join("")}</ul>`;
   fitQueue();
+  box.querySelector(".queue-list").scrollTop = scrolled;  // sinon elle remonterait toute seule pendant qu'on la parcourt
   syncSpinners(box);
 }
 
