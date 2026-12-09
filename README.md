@@ -44,6 +44,7 @@
 git clone https://github.com/Onirez/frame.git && cd frame
 pip install -r requirements.txt
 python server/frame_server.py        # puis ouvre http://localhost:8765
+# pour l'utiliser aussi depuis un téléphone : ajoute --phone (voir plus bas)
 ```
 
 Clique sur **Non connecté → Connecter mon compte X**, colle tes deux cookies ([comment faire](docs/cookies.md)), colle un lien : c'est parti.
@@ -87,13 +88,33 @@ pip install -r requirements.txt
 python server/frame_server.py          # puis ouvre http://localhost:8765
 ```
 
-Raccourcis : `start.bat` (Windows, double-clic) ou `./start.sh` (Linux/macOS). Ils installent gallery-dl au premier lancement.
+Raccourcis : `start.bat` (Windows, double-clic) ou `./start.sh` (Linux/macOS). Ils installent gallery-dl au premier lancement. Pour l'utiliser aussi depuis un téléphone : `start-phone.bat` / `./start-phone.sh` ([détails](#utiliser-frame-sur-téléphone)).
 
 ## Se connecter à X
 
 Frame télécharge **avec ton propre compte X** : il lui faut deux cookies. Clique sur « Non connecté » en haut à droite → « Connecter mon compte X », puis colle `auth_token` et `ct0`. Le guide pas à pas est dans [docs/cookies.md](docs/cookies.md).
 
 La session est enregistrée sur ton ordinateur (voir [Sécurité](#sécurité)) et reste active jusqu'à « Se déconnecter ».
+
+## Utiliser Frame sur téléphone
+
+L'interface est pensée pour le mobile (visionneuse plein écran, gestes tactiles, barre de sélection). Le serveur tourne sur ton PC, le téléphone n'est qu'un écran :
+
+1. Lance Frame en **mode téléphone** : `start-phone.bat` (Windows) ou `./start-phone.sh` (Linux/macOS) — ou `python server/frame_server.py --phone`.
+2. Le terminal affiche l'adresse à ouvrir, par exemple :
+   ```
+   Sur ton téléphone (même Wi-Fi que ce PC), ouvre :
+       http://192.168.0.146:8765
+   ```
+3. Tape cette adresse dans le navigateur du téléphone (**même Wi-Fi que le PC**, pas en 4G/5G). Tu peux ensuite « Ajouter à l'écran d'accueil » pour l'avoir comme une appli.
+
+Si la page ne s'ouvre pas :
+- **Pare-feu Windows** : au premier lancement, accepte Python sur les **réseaux privés** (sinon : Paramètres → Pare-feu → Autoriser une application → Python).
+- **Plusieurs adresses affichées** (VPN, plusieurs cartes réseau) : essaie-les ; en général celle en `192.168.x.x`.
+- Le PC doit rester allumé et Frame lancé. L'adresse peut changer si ton routeur en attribue une autre au PC.
+- Certains Wi-Fi invités ou publics isolent les appareils entre eux : ça ne marchera pas dessus.
+
+> ⚠️ En mode téléphone, **toute personne de ton réseau** peut ouvrir Frame, voir ta bibliothèque et utiliser ta session X (il n'y a pas de mot de passe). Réserve-le à un Wi-Fi de confiance, jamais à Internet.
 
 ## Utilisation
 
@@ -118,7 +139,7 @@ Tout est facultatif (variables d'environnement) :
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `FRAME_PORT` | `8765` | Port du serveur |
-| `FRAME_HOST` | `127.0.0.1` | `0.0.0.0` pour l'ouvrir au réseau local (téléphone) — **lis la section Sécurité** |
+| `FRAME_HOST` | `127.0.0.1` | `0.0.0.0` pour l'ouvrir au réseau local (téléphone) ; équivalent de l'option `--phone` — **lis la section Sécurité** |
 | `FRAME_LIBRARY` | `./library` | Dossier des médias |
 | `FRAME_CONFIG_DIR` | `%LOCALAPPDATA%\Frame` (Windows), `~/.config/frame` (sinon) | Session X et cache d'empreintes |
 

@@ -31,6 +31,25 @@ class SourceTest(unittest.TestCase):
             fs.normalize_source("https://x.com/jack", "post")
 
 
+class PhoneModeTest(unittest.TestCase):
+    def test_lan_addresses_are_private_and_sorted(self):
+        for ip in fs.lan_addresses():
+            a, b = (int(x) for x in ip.split(".")[:2])
+            self.assertTrue(a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168), ip)
+        ordered = fs.lan_addresses()
+        self.assertEqual(ordered, sorted(ordered, key=lambda ip: (not ip.startswith("192.168."), ip)))
+
+    def test_phone_flag_and_port(self):
+        host, port = fs.HOST, fs.PORT
+        try:
+            fs.parse_args(["--phone", "--port", "9100"])
+            self.assertEqual((fs.HOST, fs.PORT), ("0.0.0.0", 9100))
+            with self.assertRaises(SystemExit):
+                fs.parse_args(["--inconnue"])
+        finally:
+            fs.HOST, fs.PORT = host, port
+
+
 class ConnectionTest(unittest.TestCase):
     def test_save_and_clear(self):
         fs.clear_connection()

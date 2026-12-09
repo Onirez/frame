@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -800,12 +801,65 @@ class ReusableThreadingHTTPServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def lan_addresses() -> list[str]:
+    """Adresses du PC sur le réseau local, la plus probable (Wi-Fi/Ethernet maison, 192.168.x.x) en premier.
+    Un VPN peut en ajouter d'autres (10.x.x.x) : on les liste toutes plutôt que d'en deviner une."""
+    found: set[str] = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            found.add(info[4][0])
+    except OSError:
+        pass
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("10.255.255.255", 1))  # n'envoie rien : sert à connaître l'interface par défaut
+            found.add(probe.getsockname()[0])
+    except OSError:
+        pass
+
+    def private(ip: str) -> bool:
+        a, b = (int(part) for part in ip.split(".")[:2])
+        return a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168)
+
+    ordered = sorted((ip for ip in found if private(ip)), key=lambda ip: (not ip.startswith("192.168."), ip))
+    return ordered
+
+
+def parse_args(argv: list[str]) -> None:
+    """--phone : ouvre Frame au réseau local pour l'utiliser depuis un téléphone. --port N : change le port."""
+    global HOST, PORT
+    args = list(argv)
+    while args:
+        arg = args.pop(0)
+        if arg in ("--phone", "--lan"):
+            HOST = "0.0.0.0"
+        elif arg == "--port" and args:
+            PORT = int(args.pop(0))
+        elif arg in ("-h", "--help"):
+            print("Usage : python server/frame_server.py [--phone] [--port N]\n"
+                  "  --phone   accessible depuis un téléphone du même Wi-Fi (sinon : cet ordinateur seulement)\n"
+                  "  --port N  port d'écoute (8765 par défaut)")
+            raise SystemExit(0)
+        else:
+            raise SystemExit(f"Option inconnue : {arg} (voir --help)")
+
+
 def main() -> None:
+    parse_args(sys.argv[1:])
     DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
     load_hash_cache()
     handler = lambda *args, **kwargs: FrameHandler(*args, directory=str(DOWNLOAD_ROOT), **kwargs)
     server = ReusableThreadingHTTPServer((HOST, PORT), handler)
-    print(f"Frame : http://{'localhost' if HOST in ('127.0.0.1', '0.0.0.0') else HOST}:{PORT}  (bibliothèque : {DOWNLOAD_ROOT})", flush=True)
+    print(f"Frame : http://localhost:{PORT}   (bibliothèque : {DOWNLOAD_ROOT})", flush=True)
+    if HOST == "0.0.0.0":
+        addresses = lan_addresses()
+        print("\nSur ton téléphone (même Wi-Fi que ce PC), ouvre :", flush=True)
+        for ip in addresses or ["<adresse-du-pc>"]:
+            print(f"    http://{ip}:{PORT}", flush=True)
+        print("\nAttention : Frame n'a pas de mot de passe. Toute personne de ce réseau peut voir ta bibliothèque"
+              "\net utiliser ta session X. À utiliser sur un Wi-Fi de confiance uniquement.", flush=True)
+    elif HOST in ("127.0.0.1", "localhost"):
+        print("(Pour l'ouvrir sur un téléphone : relance avec --phone, ou utilise start-phone.)", flush=True)
     server.serve_forever()
 
 
