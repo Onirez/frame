@@ -25,10 +25,10 @@
   <a href="#fonctionnalités">Fonctionnalités</a> ·
   <a href="docs/cookies.md">Connexion à X</a> ·
   <a href="#sécurité">Sécurité</a> ·
-  <a href="docs/architecture.md">Architecture</a>
+  <a href="https://github.com/Onirez/frame/blob/main/docs/architecture.md">Architecture</a>
 </p>
 
-![Accueil de Frame](docs/img/home.png)
+![Accueil de Frame](https://raw.githubusercontent.com/Onirez/frame/main/docs/img/home.png)
 
 ## En bref
 
@@ -72,13 +72,13 @@ Clique sur **Non connecté → Connecter mon compte X**, colle tes deux cookies 
 
 | Bibliothèque | Visionneuse | Compte X |
 |---|---|---|
-| ![Bibliothèque](docs/img/library.png) | ![Visionneuse](docs/img/viewer.png) | ![Menu du compte](docs/img/account-menu.png) |
+| ![Bibliothèque](https://raw.githubusercontent.com/Onirez/frame/main/docs/img/library.png) | ![Visionneuse](https://raw.githubusercontent.com/Onirez/frame/main/docs/img/viewer.png) | ![Menu du compte](https://raw.githubusercontent.com/Onirez/frame/main/docs/img/account-menu.png) |
 
-<p align="center"><img src="docs/img/mobile-login.png" width="220" alt="Déverrouillage par mot de passe"> <img src="docs/img/mobile-home.png" width="220" alt="Mobile"> <img src="docs/img/mobile-library.png" width="220" alt="Mobile, bibliothèque"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Onirez/frame/main/docs/img/mobile-login.png" width="220" alt="Déverrouillage par mot de passe"> <img src="https://raw.githubusercontent.com/Onirez/frame/main/docs/img/mobile-home.png" width="220" alt="Mobile"> <img src="https://raw.githubusercontent.com/Onirez/frame/main/docs/img/mobile-library.png" width="220" alt="Mobile, bibliothèque"></p>
 
 **Le terminal** reprend la même direction artistique : choix « ordinateur seulement » ou « ordinateur + téléphone », puis les adresses et le mot de passe quand le téléphone est activé.
 
-![Terminal de Frame](docs/img/terminal.png)
+![Terminal de Frame](https://raw.githubusercontent.com/Onirez/frame/main/docs/img/terminal.png)
 
 *Les captures utilisent des images de démonstration générées ; celle du terminal est une reproduction fidèle des couleurs et du texte réellement affichés.*
 
@@ -172,9 +172,9 @@ Tout est facultatif (variables d'environnement) :
 
 ## Développement
 
-Les contributions sont les bienvenues : voir [CONTRIBUTING.md](CONTRIBUTING.md). Un bug ? [Ouvre une issue](https://github.com/Onirez/frame/issues/new/choose).
+Les contributions sont les bienvenues : voir [CONTRIBUTING.md](https://github.com/Onirez/frame/blob/main/CONTRIBUTING.md). Un bug ? [Ouvre une issue](https://github.com/Onirez/frame/issues/new/choose).
 
-Structure : `server/frame_server.py` (serveur HTTP standard + file d'attente + gallery-dl), `web/` (HTML/CSS/JS sans framework ni étape de build), `docs/`. Voir [docs/architecture.md](docs/architecture.md).
+Structure : `server/frame_server.py` (serveur HTTP standard + file d'attente + gallery-dl), `web/` (HTML/CSS/JS sans framework ni étape de build), `docs/`. Voir [docs/architecture.md](https://github.com/Onirez/frame/blob/main/docs/architecture.md).
 
 ## English
 
