@@ -1,9 +1,11 @@
 import http.client
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -181,6 +183,48 @@ class MoveRetryTest(unittest.TestCase):
         self.assertFalse(source.exists())
         self.assertGreaterEqual(calls["n"], 3)
 
+    def test_locked_files_share_one_wait_and_partial_success_is_reported(self):
+        folder = fs.DOWNLOAD_ROOT / "busy-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in ("a.mp4", "b.mp4", "c.mp4", "ok.mp4"):
+            (folder / name).write_bytes(b"x" * 20)
+        real, real_wait = os.replace, fs.MOVE_WAIT
+        def lock_some(src, dst):
+            if Path(src).name != "ok.mp4":
+                raise PermissionError("utilisé")
+            return real(src, dst)
+        os.replace, fs.MOVE_WAIT = lock_some, 1.0
+        started = time.monotonic()
+        try:
+            moved, busy = fs.trash_media(["busy-media/a.mp4", "busy-media/b.mp4", "busy-media/c.mp4", "busy-media/ok.mp4"])
+        finally:
+            os.replace, fs.MOVE_WAIT = real, real_wait
+        self.assertEqual((moved, busy), (1, 3))
+        self.assertLess(time.monotonic() - started, 3.0)  # une seule attente partagée, pas une par fichier
+        self.assertTrue((folder / "a.mp4").exists())
+        self.assertFalse((folder / "ok.mp4").exists())
+
+    def test_cross_device_fallback_is_retried_on_permission_error(self):
+        folder = fs.DOWNLOAD_ROOT / "xdev-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        source = folder / "a.mp4"
+        source.write_bytes(b"x" * 20)
+        real_replace, real_move = os.replace, shutil.move
+        calls = {"n": 0}
+        def cross(src, dst):
+            raise OSError("cross-device")
+        def flaky_move(src, dst):
+            calls["n"] += 1
+            if calls["n"] < 2:
+                raise PermissionError("utilisé")
+            return real_move(src, dst)
+        os.replace, shutil.move = cross, flaky_move
+        try:
+            self.assertEqual(fs.move_media_to_trash(["xdev-media/a.mp4"]), 1)
+        finally:
+            os.replace, shutil.move = real_replace, real_move
+        self.assertGreaterEqual(calls["n"], 2)
+
     def test_vanished_file_does_not_break_listing(self):
         folder = fs.DOWNLOAD_ROOT / "vanish-media"
         folder.mkdir(parents=True, exist_ok=True)
@@ -206,6 +250,61 @@ class ThumbnailTest(unittest.TestCase):
     def test_resolve_media_rejects_traversal(self):
         self.assertIsNone(fs.resolve_media("../../etc/passwd.png"))
         self.assertIsNone(fs.resolve_media("./thumb-media/nothere.png"))
+
+    def test_exif_orientation_is_applied(self):
+        from PIL import Image
+        folder = fs.DOWNLOAD_ROOT / "thumb-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        source = folder / "portrait.jpg"
+        image = Image.new("RGB", (400, 200), (10, 120, 200))  # stocké en paysage, tourné par l'EXIF (orientation 6)
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        image.save(source, "JPEG", exif=exif)
+        thumb = fs.make_thumbnail(source)
+        with Image.open(thumb) as result:
+            self.assertGreater(result.size[1], result.size[0])
+
+    def test_failed_thumbnail_is_not_retried_and_vanished_file_is_none(self):
+        folder = fs.DOWNLOAD_ROOT / "thumb-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        broken = folder / "broken.png"
+        broken.write_bytes(b"not an image")
+        with self.assertLogs(level="ERROR"):
+            self.assertIsNone(fs.make_thumbnail(broken))
+        calls = {"n": 0}
+        real = fs.PILImage.open
+        def counting(*args, **kwargs):
+            calls["n"] += 1
+            return real(*args, **kwargs)
+        fs.PILImage.open = counting
+        try:
+            self.assertIsNone(fs.make_thumbnail(broken))
+        finally:
+            fs.PILImage.open = real
+        self.assertEqual(calls["n"], 0)
+        self.assertIsNone(fs.make_thumbnail(folder / "gone.png"))
+
+    def test_prune_removes_only_old_thumbnails(self):
+        fs.THUMB_DIR.mkdir(parents=True, exist_ok=True)
+        old, new = fs.THUMB_DIR / "old.jpg", fs.THUMB_DIR / "new.jpg"
+        old.write_bytes(b"x")
+        new.write_bytes(b"x")
+        past = time.time() - (fs.THUMB_KEEP_DAYS + 1) * 86400
+        os.utime(old, (past, past))
+        fs.prune_thumbnails()
+        self.assertFalse(old.exists())
+        self.assertTrue(new.exists())
+
+    def test_thumbnail_is_forgotten_when_media_is_trashed(self):
+        from PIL import Image
+        folder = fs.DOWNLOAD_ROOT / "forget-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        source = folder / "a.png"
+        Image.new("RGB", (50, 50), (1, 2, 3)).save(source)
+        thumb = fs.make_thumbnail(source)
+        self.assertTrue(thumb.exists())
+        fs.move_media_to_trash(["forget-media/a.png"])
+        self.assertFalse(thumb.exists())
 
     @unittest.skipUnless(fs.FFMPEG, "ffmpeg absent")
     def test_video_thumbnail(self):

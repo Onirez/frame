@@ -328,8 +328,10 @@ def list_files() -> tuple[list[dict], list[dict]]:
 # Même principe que dans le navigateur (dHash 256 bits). Pillow est optionnel (images) ; ffmpeg l'est aussi (vidéos).
 try:
     from PIL import Image as PILImage
+    from PIL import ImageOps as PILImageOps
 except ImportError:  # pas de Pillow : le navigateur fait l'analyse lui-même
     PILImage = None
+    PILImageOps = None
 FFMPEG = shutil.which("ffmpeg")
 FFPROBE = shutil.which("ffprobe")
 SIM_CACHE_PATH = COOKIE_PATH.parent / "similar_cache.json"
@@ -518,16 +520,50 @@ def resolve_media(raw: str) -> Path | None:
     return candidate
 
 
+THUMB_RETRY_AFTER = 600          # secondes avant de retenter une miniature qui a échoué
+THUMB_KEEP_DAYS = 30             # une miniature non demandée depuis ce temps est supprimée au démarrage
+thumb_failed: dict[str, float] = {}  # clé de miniature -> instant de l'échec (cache négatif, en mémoire)
+
+
+def thumb_key(path: Path, stat: os.stat_result) -> str:
+    return hashlib.sha1(f"{path}|{stat.st_size}|{int(stat.st_mtime)}".encode("utf-8")).hexdigest()
+
+
+def prune_thumbnails() -> None:
+    """Au démarrage : retire les miniatures orphelines (fichier modifié ou supprimé) non utilisées depuis longtemps."""
+    limit = time.time() - THUMB_KEEP_DAYS * 86400
+    try:
+        for item in THUMB_DIR.glob("*.jpg"):
+            try:
+                if item.stat().st_mtime < limit:
+                    item.unlink()
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+
 def make_thumbnail(path: Path) -> Path | None:
     import subprocess
-    stat = path.stat()
-    key = hashlib.sha1(f"{path}|{stat.st_size}|{int(stat.st_mtime)}".encode("utf-8")).hexdigest()
+    try:
+        stat = path.stat()
+    except OSError:
+        return None  # fichier disparu entre-temps
+    key = thumb_key(path, stat)
     target = THUMB_DIR / f"{key}.jpg"
     if target.is_file():
+        try:
+            if time.time() - target.stat().st_mtime > 86400:
+                os.utime(target)  # « utilisée récemment » : la sauve du nettoyage
+        except OSError:
+            pass
         return target
     is_video = path.suffix.lower() in {".mp4", ".mov", ".webm"}
     if is_video and not FFMPEG or not is_video and PILImage is None:
         return None
+    failed_at = thumb_failed.get(key)
+    if failed_at is not None and time.time() - failed_at < THUMB_RETRY_AFTER:
+        return None  # échec récent : inutile de refaire le même travail à chaque affichage
     THUMB_DIR.mkdir(parents=True, exist_ok=True)
     temp = THUMB_DIR / f"{key}.{uuid.uuid4().hex[:6]}.tmp.jpg"
     with thumb_gate:
@@ -543,6 +579,7 @@ def make_thumbnail(path: Path) -> Path | None:
             else:
                 with PILImage.open(path) as image:
                     image.draft("RGB", (THUMB_SIZE[0] * 2, THUMB_SIZE[1] * 2))
+                    image = PILImageOps.exif_transpose(image)  # une photo de téléphone garde son sens, comme dans le visualisateur
                     if image.mode in {"RGBA", "LA", "P"}:
                         image = image.convert("RGBA")
                         base = PILImage.new("RGB", image.size, (255, 255, 255))
@@ -553,11 +590,13 @@ def make_thumbnail(path: Path) -> Path | None:
                     image.save(temp, "JPEG", quality=80)
             if temp.is_file() and temp.stat().st_size > 0:
                 os.replace(temp, target)
+                thumb_failed.pop(key, None)
                 return target
         except Exception:  # noqa: BLE001 - pas de miniature : le navigateur affichera l'original
             logging.exception("Miniature impossible pour %s", path.name)
         finally:
             temp.unlink(missing_ok=True)
+        thumb_failed[key] = time.time()
     return None
 
 
@@ -652,24 +691,38 @@ def refresh_archives(owners: set[str]) -> None:
 
 
 
-def move_file(source: Path, destination: Path) -> None:
-    """Déplace un fichier ; sous Windows, un fichier lu un instant par ailleurs (aperçu, ZIP, analyse) est réessayé."""
-    for attempt in range(10):
+MOVE_WAIT = 5.0  # secondes d'attente au total, pour toute une demande de suppression
+
+
+def move_file(source: Path, destination: Path, deadline: float | None = None) -> None:
+    """Déplace un fichier ; sous Windows, un fichier lu un instant par ailleurs (aperçu, ZIP, analyse) est réessayé
+    jusqu'à l'échéance (instant `time.monotonic()`), avec au moins un essai."""
+    if deadline is None:
+        deadline = time.monotonic() + MOVE_WAIT
+    while True:
         try:
             os.replace(source, destination)
             return
         except PermissionError:
-            if attempt == 9:
-                raise
-            time.sleep(0.5)
+            pass
+        except FileNotFoundError:
+            raise
         except OSError:  # autre disque : copie puis suppression
-            shutil.move(str(source), str(destination))
-            return
+            try:
+                shutil.move(str(source), str(destination))
+                return
+            except PermissionError:
+                pass
+        if time.monotonic() >= deadline:
+            raise PermissionError(f"{source.name} est utilisé par un autre programme.")
+        time.sleep(0.5)
 
 
-def move_media_to_trash(relative_urls: list[str]) -> int:
+def trash_media(relative_urls: list[str]) -> tuple[int, int]:
+    """Déplace des médias dans la corbeille locale. Renvoie (déplacés, laissés en place car utilisés ailleurs)."""
     root = DOWNLOAD_ROOT.resolve()
     trash_batch = TRASH_ROOT / f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+    deadline = time.monotonic() + MOVE_WAIT  # attente partagée : 50 fichiers verrouillés ne bloquent pas 50 fois
     moved = 0
     busy = 0
     touched: set[str] = set()
@@ -688,14 +741,20 @@ def move_media_to_trash(relative_urls: list[str]) -> int:
         destination = trash_batch / candidate.relative_to(root)
         destination.parent.mkdir(parents=True, exist_ok=True)
         owner = archive_owner(candidate)
+        try:  # la clé de miniature dépend de la taille et de la date : à calculer avant le déplacement
+            thumb_path = THUMB_DIR / f"{thumb_key(candidate, candidate.stat())}.jpg"
+        except OSError:
+            thumb_path = None
         try:
-            move_file(candidate, destination)
+            move_file(candidate, destination, deadline)
         except FileNotFoundError:
             continue  # déjà supprimé
         except PermissionError:
-            busy += 1  # toujours utilisé après plusieurs essais : laissé en place, à refaire
+            busy += 1  # toujours utilisé après l'attente : laissé en place, à refaire
             continue
         moved += 1
+        if thumb_path is not None:
+            thumb_path.unlink(missing_ok=True)
         if owner:
             touched.add(owner)
     if touched:
@@ -704,7 +763,11 @@ def move_media_to_trash(relative_urls: list[str]) -> int:
         shutil.rmtree(trash_batch, ignore_errors=True)
     if busy and moved == 0:
         raise PermissionError(f"{busy} fichier(s) utilisé(s) par un autre programme : réessaie dans un instant.")
-    return moved
+    return moved, busy
+
+
+def move_media_to_trash(relative_urls: list[str]) -> int:
+    return trash_media(relative_urls)[0]
 
 
 def move_archive_to_trash(name: str, with_files: bool = True) -> tuple[bool, int]:
@@ -1202,11 +1265,14 @@ class FrameHandler(SimpleHTTPRequestHandler):
             return
         if parsed.path == "/api/thumb":
             media = resolve_media(parse_qs(parsed.query).get("u", [""])[0])
-            thumb = make_thumbnail(media) if media else None
-            if thumb is None:
+            try:
+                thumb = make_thumbnail(media) if media else None
+                body = thumb.read_bytes() if thumb else None
+            except OSError:  # fichier disparu ou miniature retirée pendant la lecture
+                body = None
+            if body is None:
                 json_response(self, {"message": "Pas de miniature."}, 404)
                 return
-            body = thumb.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
             self.send_header("Content-Length", str(len(body)))
@@ -1279,8 +1345,11 @@ class FrameHandler(SimpleHTTPRequestHandler):
                 files = payload.get("files", [])
                 if not isinstance(files, list) or not files:
                     raise ValueError("Sélectionne au moins un média.")
-                deleted = move_media_to_trash([str(item) for item in files])
-                json_response(self, {"deleted": deleted, "message": f"{deleted} média(s) déplacé(s) dans la corbeille locale."})
+                deleted, busy = trash_media([str(item) for item in files])
+                message = f"{deleted} média(s) déplacé(s) dans la corbeille locale."
+                if busy:
+                    message += f" {busy} fichier(s) utilisé(s) par un autre programme sont restés en place : réessaie dans un instant."
+                json_response(self, {"deleted": deleted, "busy": busy, "message": message})
                 return
             source = normalize_source(str(payload.get("url", "")), str(payload.get("mode", "auto")))
             if not is_connected():
@@ -1448,6 +1517,7 @@ def main() -> None:
     global PASSWORD, PASSWORD_GENERATED
     if HOST == "0.0.0.0" and not NO_PASSWORD and not PASSWORD:
         PASSWORD, PASSWORD_GENERATED = generate_password(), True   # protégé par défaut dès qu'on ouvre au réseau
+    threading.Thread(target=prune_thumbnails, daemon=True).start()
     LOCAL_IPS.update(lan_addresses())  # ouvrir Frame par l'adresse du réseau depuis ce PC reste « local »
     DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
     load_hash_cache()

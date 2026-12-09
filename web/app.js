@@ -99,6 +99,29 @@ function renderArchives() {
   }).join("");
 }
 
+// Une miniature que le serveur ne peut pas fabriquer (format illisible, fichier disparu) :
+// on retombe sur le fichier original, comme avant les miniatures.
+$("#mediaGrid").addEventListener("error", (event) => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || img.dataset.fallback) return;
+  const holder = img.closest("[data-preview-url]");
+  if (!holder) return;
+  const url = holder.dataset.previewUrl;
+  const file = state.files.find((item) => item.url === url);
+  if (file && file.type === "video") {
+    const video = document.createElement("video");
+    video.dataset.src = `${url}#t=0.1`;
+    video.muted = true;
+    video.preload = "metadata";
+    video.playsInline = true;
+    img.replaceWith(video);
+    lazyLoadVideos();
+  } else {
+    img.dataset.fallback = "1";
+    img.src = url;
+  }
+}, true);
+
 function renderMedia() {
   const grid = $("#mediaGrid");
   const filtered = sortMedia(state.files
@@ -521,7 +544,7 @@ function closeLightbox() {
   $("#lightboxStage").innerHTML = "";
   document.body.classList.remove("modal-open");
   holdPageScroll();
-  if (state.renderPending) { state.renderPending = false; state.mediaSignature = ""; renderMedia(); } else lazyLoadVideos();
+  if (state.renderPending) { state.renderPending = false; renderMedia(); } else lazyLoadVideos();
 }
 
 // À la fermeture, la page de fond garde sa position et ne se met pas à défiler (le geste de fermeture
@@ -862,10 +885,10 @@ async function loadFiles() {
     // la refaire recharge toutes les miniatures (flash + ralentissement, surtout pendant une vidéo).
     const mediaSignature = state.files
       .filter((file) => file.type === "image" || file.type === "video")
-      .map((file) => `${file.url}|${file.size}|${file.mtime}|${file.duplicate ? file.duplicate_keep ? 2 : 1 : 0}|${state.similar.get(file.url)?.group ?? ""}`)
+      .map((file) => `${file.url}|${file.size}|${file.mtime}|${file.duplicate ? file.duplicate_keep ? 2 : 1 : 0}|${state.similar.get(file.url)?.group ?? ""}|${state.similar.get(file.url)?.keep ? 1 : 0}|${state.similar.get(file.url)?.count ?? ""}`)
       .join("\n");
     if (!$("#lightbox").hidden) {
-      state.renderPending = true;
+      if (mediaSignature !== state.mediaSignature) { state.renderPending = true; state.mediaSignature = mediaSignature; }
     } else if (mediaSignature !== state.mediaSignature || !$("#mediaGrid").children.length) {
       state.mediaSignature = mediaSignature;
       renderMedia();
@@ -1074,10 +1097,12 @@ async function deleteFromLightbox(url) {
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.message || "Impossible de supprimer ce fichier.");
     const index = state.previewIndex;
-    state.lightboxItems = (state.lightboxItems || []).filter((file) => file.url !== url);
-    state.selected.delete(url);
+    if (payload.deleted) {
+      state.lightboxItems = (state.lightboxItems || []).filter((file) => file.url !== url);
+      state.selected.delete(url);
+    }
     await loadFiles();
-    showToast("Fichier déplacé dans la corbeille");
+    showToast(payload.busy ? payload.message : "Fichier déplacé dans la corbeille");
     if (!state.lightboxItems.length) { closeLightbox(); return; }
     state.previewIndex = Math.min(index, state.lightboxItems.length - 1);
     renderLightbox();
@@ -1111,7 +1136,7 @@ async function deleteSelected() {
     state.selected.clear();
     state.selectMode = false;
     await loadFiles();
-    showToast(`${payload.deleted || 0} média(s) déplacé(s) dans la corbeille`);
+    showToast(payload.busy ? payload.message : `${payload.deleted || 0} média(s) déplacé(s) dans la corbeille`);
   } catch (error) {
     showToast(error.message);
   } finally {
