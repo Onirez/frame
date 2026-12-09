@@ -319,10 +319,95 @@ def list_files() -> tuple[list[dict], list[dict]]:
     return items, duplicate_groups
 
 
+# ---- Archives : après une suppression, le ZIP du compte est reconstruit avec ce qui reste ----
+archive_lock = threading.Lock()
+archives_updating: set[str] = set()   # comptes dont le ZIP est en cours de reconstruction
+archives_dirty: set[str] = set()      # comptes modifiés pendant une reconstruction : on recommence ensuite
+
+
+def archive_owner(path: Path) -> str | None:
+    """Compte (« nom » de « nom-media ») auquel appartient un média, ou None s'il est hors d'un dossier de compte."""
+    try:
+        parts = path.resolve().relative_to(DOWNLOAD_ROOT.resolve()).parts
+    except ValueError:
+        return None
+    if parts and parts[0].lower().endswith("-media") and USERNAME_RE.fullmatch(parts[0][:-6]):
+        return parts[0][:-6]
+    return None
+
+
+def archives_of(owner: str) -> list[Path]:
+    found = [DOWNLOAD_ROOT / f"{owner}-media.zip", *sorted(DOWNLOAD_ROOT.glob(f"{owner}-media-*.zip"))]
+    return [path for path in found if path.is_file() and ARCHIVE_RE.fullmatch(path.name)]
+
+
+def rebuild_archive(owner: str) -> None:
+    """Reconstruit le ZIP du compte avec les médias restants (écrit à côté puis remplace : jamais de ZIP à moitié écrit).
+    Si le compte n'a plus aucun média, le ZIP part à la corbeille avec le reste."""
+    existing = archives_of(owner)
+    if not existing:
+        return  # pas de ZIP pour ce compte : rien à tenir à jour
+    folder = DOWNLOAD_ROOT / f"{owner}-media"
+    media = sorted((p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in MEDIA_EXTENSIONS), key=lambda p: p.name) if folder.is_dir() else []
+    if not media:
+        batch = TRASH_ROOT / f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+        batch.mkdir(parents=True, exist_ok=True)
+        for old in existing:
+            shutil.move(str(old), str(batch / old.name))
+        return
+    main = DOWNLOAD_ROOT / f"{owner}-media.zip"
+    temp = DOWNLOAD_ROOT / f".{owner}-media.zip.tmp"
+    try:
+        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
+            for path in media:
+                archive.write(path, arcname=path.name)
+        for attempt in range(6):  # un téléchargement du ZIP en cours peut le verrouiller un instant (Windows)
+            try:
+                os.replace(temp, main)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(5)
+        for old in existing:  # anciennes archives en plusieurs parties : remplacées par le ZIP unique
+            if old != main:
+                old.unlink(missing_ok=True)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def archive_worker(owner: str) -> None:
+    while True:
+        try:
+            rebuild_archive(owner)
+        except Exception:  # noqa: BLE001 - une archive qui ne se met pas à jour ne doit rien casser d'autre
+            logging.exception("Mise à jour de l'archive de %s impossible", owner)
+        with archive_lock:
+            if owner in archives_dirty:
+                archives_dirty.discard(owner)
+                continue
+            archives_updating.discard(owner)
+            return
+
+
+def refresh_archives(owners: set[str]) -> None:
+    for owner in owners:
+        if not archives_of(owner):
+            continue
+        with archive_lock:
+            if owner in archives_updating:
+                archives_dirty.add(owner)
+                continue
+            archives_updating.add(owner)
+        threading.Thread(target=archive_worker, args=(owner,), daemon=True).start()
+
+
+
 def move_media_to_trash(relative_urls: list[str]) -> int:
     root = DOWNLOAD_ROOT.resolve()
     trash_batch = TRASH_ROOT / f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
     moved = 0
+    touched: set[str] = set()
     for raw_url in relative_urls:
         parsed = urlparse(str(raw_url))
         relative = unquote(parsed.path).lstrip("/")
@@ -337,8 +422,13 @@ def move_media_to_trash(relative_urls: list[str]) -> int:
             continue
         destination = trash_batch / candidate.relative_to(root)
         destination.parent.mkdir(parents=True, exist_ok=True)
+        owner = archive_owner(candidate)
         shutil.move(str(candidate), str(destination))
         moved += 1
+        if owner:
+            touched.add(owner)
+    if touched:
+        refresh_archives(touched)
     if moved == 0 and trash_batch.exists():
         shutil.rmtree(trash_batch, ignore_errors=True)
     return moved
@@ -833,7 +923,9 @@ class FrameHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/api/files":
             files, duplicates = list_files()
-            json_response(self, {"files": files, "duplicates": duplicates})
+            with archive_lock:
+                updating = sorted(archives_updating)
+            json_response(self, {"files": files, "duplicates": duplicates, "archives_updating": updating})
             return
         if parsed.path == "/api/status":
             job_id = parse_qs(parsed.query).get("id", [""])[0]

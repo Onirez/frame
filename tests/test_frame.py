@@ -81,6 +81,35 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(len(groups), 1)
 
 
+class ArchiveRefreshTest(unittest.TestCase):
+    def test_archive_keeps_only_remaining_files(self):
+        import time
+        import zipfile
+        folder = fs.DOWNLOAD_ROOT / "arch-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in ("a.png", "b.png", "c.png"):
+            (folder / name).write_bytes(name.encode() * 100)
+        zip_path = fs.DOWNLOAD_ROOT / "arch-media.zip"
+        with zipfile.ZipFile(zip_path, "w") as z:
+            for name in ("a.png", "b.png", "c.png"):
+                z.write(folder / name, arcname=name)
+        self.assertEqual(fs.move_media_to_trash(["arch-media/b.png"]), 1)
+        for _ in range(50):
+            with fs.archive_lock:
+                if "arch" not in fs.archives_updating:
+                    break
+            time.sleep(0.1)
+        with zipfile.ZipFile(zip_path) as z:
+            self.assertEqual(sorted(z.namelist()), ["a.png", "c.png"])
+        fs.move_media_to_trash(["arch-media/a.png", "arch-media/c.png"])
+        for _ in range(50):
+            with fs.archive_lock:
+                if "arch" not in fs.archives_updating:
+                    break
+            time.sleep(0.1)
+        self.assertFalse(zip_path.exists())
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

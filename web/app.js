@@ -834,6 +834,12 @@ async function loadFiles() {
     const similarResult = rebuildSimilar();
     showSimilarSummary(similarResult);
     renderArchives();
+    // Après un nettoyage, le serveur reconstruit les ZIP en arrière-plan : on le dit et on actualise jusqu'à la fin.
+    window.clearTimeout(loadFiles.archiveTimer);
+    if ((payload.archives_updating || []).length) {
+      $("#archiveCount").textContent = "Mise à jour des archives…";
+      loadFiles.archiveTimer = window.setTimeout(loadFiles, 3000);
+    }
     renderMedia();
     window.setTimeout(scanSimilar, 5000);
   } catch (error) {
