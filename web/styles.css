@@ -335,7 +335,8 @@ main { width: 100%; margin: 0; padding: 0; }
 
 /* ---------- Performance ---------- */
 /* Les cartes hors écran ne sont ni mises en page ni peintes tant qu'on n'en approche pas. */
-.media-card { content-visibility: auto; contain-intrinsic-size: auto 340px; contain: layout paint style; }
+/* Pas de content-visibility : Chrome libérerait les images/vidéos décodées hors écran et les redécoderait au retour (flash + lag sur les gros fichiers). */
+.media-card { contain: layout style; }
 .archive-card { content-visibility: auto; contain-intrinsic-size: auto 150px; }
 .media-preview img, .media-preview video { background: var(--chrome); }
 /* Pas de zoom au survol : repeindre une grosse image à chaque survol coûte cher. */
