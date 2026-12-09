@@ -1024,6 +1024,16 @@ function renderQueue() {
       return `<li class="queue-item is-${job.state}${job.waiting ? " is-waiting" : ""}"><span class="queue-status" aria-hidden="true"></span><div class="queue-main"><b>${escapeHtml(job.source || "Téléchargement")}</b><small>${escapeHtml(note)}</small></div>${stats}${action}</li>`;
     }).join("")}</ul>`;
   fitQueue();
+  syncSpinners(box);
+}
+
+// La file est reconstruite à chaque actualisation (chaque seconde) : sans précaution, chaque loader repartirait de zéro
+// et saccaderait. On cale toutes les animations sur l'horloge de la page : la rotation reste continue d'un rendu à l'autre.
+function syncSpinners(root) {
+  if (!root.getAnimations) return;
+  try {
+    root.getAnimations({ subtree: true }).forEach((animation) => { if (animation.effect && animation.effect.getTiming().iterations === Infinity) animation.startTime = 0; });
+  } catch (error) { /* animation non réglable : le loader tourne quand même */ }
 }
 
 $("#queue").addEventListener("click", async (event) => {
@@ -1160,6 +1170,114 @@ $("#mediaGrid").addEventListener("click", (event) => {
   const preview = event.target.closest("[data-preview-url]");
   if (preview) activateMedia(preview.dataset.previewUrl);
 });
+
+// Glisser pour sélectionner (souris / stylet, en mode « Sélectionner ») : on appuie sur une miniature et on glisse.
+// Toutes les miniatures entre la première et celle sous le curseur prennent l'état inverse de la première
+// (la première était non sélectionnée : on sélectionne ; elle l'était : on désélectionne). Reculer annule ce qui dépasse.
+// Au doigt, le glissement sert à défiler : on garde le toucher simple.
+const dragSelect = { active: false, moved: false, cards: [], base: null, mode: true, from: 0, last: 0, x: 0, y: 0, raf: 0, swallowClick: false };
+
+function dragRange(index) {
+  const lo = Math.min(dragSelect.from, index);
+  const hi = Math.max(dragSelect.from, index);
+  return [lo, hi];
+}
+
+function dragApply(index) {
+  const [oldLo, oldHi] = dragRange(dragSelect.last);
+  const [lo, hi] = dragRange(index);
+  dragSelect.last = index;
+  const selected = new Set(dragSelect.base);
+  for (let i = lo; i <= hi; i += 1) {
+    const url = dragSelect.cards[i].dataset.mediaUrl;
+    if (dragSelect.mode) selected.add(url); else selected.delete(url);
+  }
+  state.selected = selected;
+  for (let i = Math.min(lo, oldLo); i <= Math.max(hi, oldHi); i += 1) syncCard(dragSelect.cards[i]);
+  renderSelectionTools();
+}
+
+function dragCardAt(x, y) {
+  const card = document.elementFromPoint(x, y)?.closest(".media-card");
+  return card ? dragSelect.cards.indexOf(card) : -1;
+}
+
+function dragStep() {
+  dragSelect.raf = 0;
+  if (!dragSelect.active) return;
+  const margin = 70;
+  const speed = dragSelect.y < margin ? -Math.ceil((margin - dragSelect.y) / 4) : dragSelect.y > window.innerHeight - margin ? Math.ceil((dragSelect.y - (window.innerHeight - margin)) / 4) : 0;
+  if (speed) {
+    window.scrollBy(0, speed);
+    const index = dragCardAt(dragSelect.x, dragSelect.y);
+    if (index >= 0 && index !== dragSelect.last) dragApply(index);
+    dragSelect.raf = requestAnimationFrame(dragStep);
+  }
+}
+
+function dragStop(cancel) {
+  if (!dragSelect.active) return;
+  window.removeEventListener("pointermove", dragMove);
+  window.removeEventListener("pointerup", dragUp);
+  window.removeEventListener("pointercancel", dragUp);
+  window.removeEventListener("keydown", dragKey, true);
+  if (dragSelect.raf) cancelAnimationFrame(dragSelect.raf);
+  dragSelect.raf = 0;
+  dragSelect.active = false;
+  if (cancel && dragSelect.moved) {
+    state.selected = dragSelect.base;
+    dragSelect.cards.forEach(syncCard);
+    renderSelectionTools();
+  }
+  if (dragSelect.moved) {
+    dragSelect.swallowClick = true;  // le « clic » qui suit le relâchement ne doit pas rebasculer une miniature
+    window.setTimeout(() => { dragSelect.swallowClick = false; }, 0);
+  }
+  document.body.classList.remove("is-drag-selecting");
+}
+
+function dragMove(event) {
+  dragSelect.x = event.clientX;
+  dragSelect.y = event.clientY;
+  const index = dragCardAt(event.clientX, event.clientY);
+  if (!dragSelect.moved) {
+    if (index < 0 || index === dragSelect.from && Math.hypot(event.clientX - dragSelect.startX, event.clientY - dragSelect.startY) < 8) return;
+    dragSelect.moved = true;
+    document.body.classList.add("is-drag-selecting");
+    window.getSelection()?.removeAllRanges();
+    dragApply(dragSelect.from);  // la première miniature prend son nouvel état dès que le glissement commence
+  }
+  if (index >= 0 && index !== dragSelect.last) dragApply(index);
+  if (!dragSelect.raf) dragSelect.raf = requestAnimationFrame(dragStep);
+}
+
+function dragUp() { dragStop(false); }
+function dragKey(event) { if (event.key === "Escape") { event.stopPropagation(); dragStop(true); } }
+
+$("#mediaGrid").addEventListener("pointerdown", (event) => {
+  if (!state.selectMode || event.button !== 0 || event.pointerType === "touch") return;
+  const preview = event.target.closest(".media-preview");
+  const card = preview?.closest(".media-card");
+  if (!card) return;
+  dragSelect.cards = [...$("#mediaGrid").querySelectorAll(".media-card")];
+  dragSelect.from = dragSelect.last = dragSelect.cards.indexOf(card);
+  dragSelect.base = new Set(state.selected);
+  dragSelect.mode = !state.selected.has(card.dataset.mediaUrl);
+  dragSelect.active = true;
+  dragSelect.moved = false;
+  dragSelect.startX = event.clientX;
+  dragSelect.startY = event.clientY;
+  dragSelect.x = event.clientX;
+  dragSelect.y = event.clientY;
+  window.addEventListener("pointermove", dragMove);
+  window.addEventListener("pointerup", dragUp);
+  window.addEventListener("pointercancel", dragUp);
+  window.addEventListener("keydown", dragKey, true);
+});
+$("#mediaGrid").addEventListener("click", (event) => {
+  if (dragSelect.swallowClick) { event.stopPropagation(); event.preventDefault(); dragSelect.swallowClick = false; }
+}, true);
+$("#mediaGrid").addEventListener("dragstart", (event) => { if (state.selectMode) event.preventDefault(); });
 
 // Mise à jour « en place » : on ne reconstruit jamais la grille pour une sélection, donc aucun clignotement.
 function syncCard(card) {
