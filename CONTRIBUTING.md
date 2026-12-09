@@ -6,7 +6,7 @@ Merci de t'intéresser à Frame ! Les corrections, idées et améliorations sont
 
 - **Un bug ?** Ouvre une [issue](https://github.com/Onirez/frame/issues/new/choose) avec le modèle « Signaler un bug ». Souvent, `pip install -U gallery-dl` suffit : X change régulièrement.
 - **Une idée ?** Ouvre d'abord une issue pour en discuter avant de coder une grosse fonctionnalité.
-- **Sécurité** : si tu trouves une faille (accès aux fichiers, fuite de la session X…), ne la publie pas dans une issue : écris-moi via mon profil GitHub.
+- **Sécurité** : si tu trouves une faille (accès aux fichiers, fuite de la session X…), ne la publie pas dans une issue : utilise le [signalement privé](https://github.com/Onirez/frame/security/advisories/new) (voir [SECURITY.md](SECURITY.md)).
 - **Jamais de cookies** (`auth_token`, `ct0`) dans une issue, une PR, un log ou une capture d'écran.
 
 ## Mettre en place
