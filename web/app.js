@@ -65,13 +65,15 @@ function setBusy(button, busy) {
   if (busy) button.setAttribute("aria-busy", "true"); else button.removeAttribute("aria-busy");
 }
 
-function showToast(message) {
+function showToast(message, kind) {
   const toast = $("#toast");
   if (!toast) return;
   toast.textContent = message;
+  toast.classList.toggle("is-error", kind === "error");
+  toast.setAttribute("role", kind === "error" ? "alert" : "status");
   toast.classList.add("is-visible");
   window.clearTimeout(showToast.timeout);
-  showToast.timeout = window.setTimeout(() => toast.classList.remove("is-visible"), 2800);
+  showToast.timeout = window.setTimeout(() => toast.classList.remove("is-visible"), kind === "error" ? 4500 : 2800);
 }
 
 function archiveInfo(file) {
@@ -924,7 +926,6 @@ function setMode(mode) {
 async function submitDownload(event) {
   event.preventDefault();
   const input = $("#accountUrl");
-  const status = $("#jobStatus");
   const submit = $("#submitButton");
   const url = input.value.trim();
   if (!url) {
@@ -933,8 +934,6 @@ async function submitDownload(event) {
   }
   if (!session.connected) { openConnectDialog(); return; }
   setBusy(submit, true);
-  status.hidden = true;
-  status.className = "job-status";
   try {
     const response = await fetch("./api/download", {
       method: "POST",
@@ -949,9 +948,7 @@ async function submitDownload(event) {
     showToast(payload.position > 1 ? `Ajouté à la file · n°${payload.position}` : "Téléchargement lancé");
     await refreshQueue();
   } catch (error) {
-    status.hidden = false;
-    status.classList.add("is-error");
-    status.textContent = error.message;
+    showToast(error.message, "error");
   } finally {
     setBusy(submit, false);
   }
