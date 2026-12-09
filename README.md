@@ -59,14 +59,14 @@ Clique sur **Non connecté → Connecter mon compte X**, colle tes deux cookies 
 - **Limites de débit de X expliquées** : quand X ralentit les requêtes, la page affiche « Limite de X atteinte · reprise automatique dans… » au lieu de sembler bloquée.
 
 **Ranger et nettoyer**
-- Bibliothèque avec filtres (images / vidéos), **tris** (posts récents, derniers téléchargés, poids…), sélection multiple, suppression vers une **corbeille locale** (`.trash`, rien n'est perdu définitivement).
+- Bibliothèque avec filtres (images / vidéos), **tris** (posts récents, derniers téléchargés, poids…), sélection multiple (**glisse la souris** sur les miniatures pour en sélectionner plusieurs d'un coup, `Échap` annule), suppression vers une **corbeille locale** (`.trash`, rien n'est perdu définitivement).
 - **Doublons exacts** détectés côté serveur (taille → échantillon → SHA-256, avec cache), avec un bouton « Nettoyer les doublons » qui garde un exemplaire par groupe.
-- **Images et vidéos similaires** (ré-encodées, recompressées, redimensionnées) détectées **dans ton navigateur** par empreinte perceptuelle, en tâche de fond ; « Nettoyer les similaires » garde la meilleure qualité.
+- **Images et vidéos similaires** (ré-encodées, recompressées, redimensionnées) détectées par empreinte perceptuelle, en tâche de fond (par le serveur si Pillow est installé, sinon par ton navigateur) ; « Nettoyer les similaires » garde la meilleure qualité.
 - **Visionneuse** plein écran : zoom, navigation clavier et tactile (glisser pour changer de média ou fermer), suppression depuis l'aperçu.
 
 **Confort**
 - Interface sombre inspirée d'[ObsidianUI](https://www.obsidianui.dev/), pensée **mobile** (ouvre Frame depuis ton téléphone sur le même Wi-Fi).
-- Chargement fluide : miniatures préparées en arrière plan, vidéos chargées seulement quand elles approchent.
+- Chargement fluide : le serveur fabrique une petite **miniature JPEG** par média (Pillow pour les images, ffmpeg pour les vidéos), mise en cache ; la grille ne charge plus les fichiers originaux. Si une miniature est impossible (format illisible), l'original s'affiche à la place.
 - **Mot de passe pour le téléphone** : en mode téléphone, Frame se protège automatiquement (mot de passe généré, page de déverrouillage, blocage anti-devinette).
 - **Session X enregistrée** : tu te connectes une fois, tu restes connecté jusqu'à ce que tu cliques sur « Se déconnecter ».
 
@@ -138,6 +138,9 @@ library/
   .trash/                # corbeille locale
 ```
 
+**Nom des médias** : `<id du post>_<n°>_@<auteur>_<AAAA-MM-JJ>.<ext>`, par exemple `2130270043657449625_1_@ripuripuru_2026-01-01.mp4`. L'identifiant du post reste en tête : le tri « posts récents » et la détection de doublons s'appuient dessus. La date est au format ISO (UTC), donc l'ordre alphabétique est chronologique. Avant de télécharger un compte, Frame renomme au nouveau format les anciens fichiers `<id>_<n°>.<ext>` de son dossier (la date se déduit de l'identifiant), pour que gallery-dl ne les retélécharge pas.
+
+**Ajouter des fichiers à la main** : la bibliothèque affiche les médias qui se trouvent **dans des dossiers** (par exemple `library/mon-dossier-media/`). Frame n'ouvre pas les archives : un `.zip` posé dans `library/` n'y fait apparaître que sa carte de téléchargement (si son nom est de la forme `<compte>-media.zip`), jamais son contenu. Extrais d'abord l'archive dans un dossier.
 ## Réglages
 
 Tout est facultatif (variables d'environnement) :
@@ -149,7 +152,7 @@ Tout est facultatif (variables d'environnement) :
 | `FRAME_NO_PASSWORD` | — | `1` pour désactiver le mot de passe (déconseillé ; équivalent de `--no-password`) |
 | `FRAME_HOST` | `127.0.0.1` | `0.0.0.0` pour l'ouvrir au réseau local (téléphone) ; équivalent de l'option `--phone` — **lis la section Sécurité** |
 | `FRAME_LIBRARY` | `./library` | Dossier des médias |
-| `FRAME_CONFIG_DIR` | `%LOCALAPPDATA%\Frame` (Windows), `~/.config/frame` (sinon) | Session X et cache d'empreintes |
+| `FRAME_CONFIG_DIR` | `%LOCALAPPDATA%\Frame` (Windows), `~/.config/frame` (sinon) | Session X, cache d'empreintes et miniatures (`thumbs/`, sans risque à vider ; les miniatures inutilisées depuis 30 jours sont supprimées au démarrage) |
 
 ## Sécurité
 
@@ -163,7 +166,7 @@ Tout est facultatif (variables d'environnement) :
 
 - Télécharger en masse peut **contrevenir aux conditions d'utilisation de X** et exposer ton compte à des limitations ou à une suspension. Tu es responsable de ton usage.
 - Les contenus appartiennent à leurs auteurs : ne conserve et ne diffuse que ce que la loi et leurs droits t'autorisent.
-- **Similaires, analyse côté serveur (optionnelle) :** avec Pillow (installé automatiquement par `start.bat` / `start.sh`), Frame calcule les empreintes des images en arrière-plan, prêtes sur tous les appareils ; avec en plus `ffmpeg` dans le PATH, il fait de même pour les vidéos. Sans cela, c'est le navigateur qui analyse, pendant que la page est ouverte.
+- **Pillow et ffmpeg (optionnels) :** avec Pillow (installé automatiquement par `start.bat` / `start.sh`), Frame fabrique les miniatures des images et calcule leurs empreintes de similarité en arrière-plan, prêtes sur tous les appareils ; avec en plus `ffmpeg` dans le PATH, il fait de même pour les vidéos. Sans Pillow, la grille charge les fichiers originaux et c'est le navigateur qui analyse les similaires, pendant que la page est ouverte.
 - Frame dépend de gallery-dl et du fonctionnement actuel de X, qui change souvent : un téléchargement peut cesser de marcher jusqu'à une mise à jour de gallery-dl (`pip install -U gallery-dl`).
 - Projet indépendant, non affilié à X Corp.
 
