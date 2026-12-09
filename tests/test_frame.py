@@ -189,6 +189,36 @@ class MoveRetryTest(unittest.TestCase):
         self.assertTrue(any(f["name"] == "a.png" for f in files))
 
 
+@unittest.skipIf(fs.PILImage is None, "Pillow non installé")
+class ThumbnailTest(unittest.TestCase):
+    def test_image_thumbnail_is_small_jpeg_and_cached(self):
+        from PIL import Image
+        folder = fs.DOWNLOAD_ROOT / "thumb-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        source = folder / "big.png"
+        Image.new("RGB", (3000, 2000), (200, 30, 30)).save(source)
+        thumb = fs.make_thumbnail(source)
+        self.assertIsNotNone(thumb)
+        with Image.open(thumb) as image:
+            self.assertLessEqual(max(image.size), 600)
+        self.assertEqual(fs.make_thumbnail(source), thumb)
+
+    def test_resolve_media_rejects_traversal(self):
+        self.assertIsNone(fs.resolve_media("../../etc/passwd.png"))
+        self.assertIsNone(fs.resolve_media("./thumb-media/nothere.png"))
+
+    @unittest.skipUnless(fs.FFMPEG, "ffmpeg absent")
+    def test_video_thumbnail(self):
+        import subprocess
+        folder = fs.DOWNLOAD_ROOT / "thumb-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        video = folder / "clip.mp4"
+        subprocess.run([fs.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=2", str(video)], check=True)
+        thumb = fs.make_thumbnail(video)
+        self.assertIsNotNone(thumb)
+        self.assertGreater(thumb.stat().st_size, 0)
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -120,9 +120,14 @@ function renderMedia() {
     const duplicateBadge = file.duplicate
       ? `<span class="duplicate-badge">${file.duplicate_keep ? "Original" : "Doublon"} · ${file.duplicate_count}</span>`
       : similarInfo ? `<span class="duplicate-badge is-similar">${similarInfo.keep ? "Meilleure" : "Similaire"} · ${similarInfo.count}</span>` : "";
-    const preview = isImage
-      ? `<img src="${file.url}" alt="${escapeHtml(file.name)}" loading="${index < 24 ? "eager" : "lazy"}" decoding="async">`
-      : `<video data-src="${file.url}#t=0.1" muted preload="metadata" playsinline></video><span class="play-overlay">▶</span>`;
+    // Miniatures légères fabriquées par le serveur (Pillow / ffmpeg) : plus de lecteurs vidéo ni de gros fichiers dans la grille.
+    const thumb = `./api/thumb?u=${encodeURIComponent(file.url)}&v=${file.size}-${file.mtime}`;
+    const useThumb = isImage ? (state.thumbs || {}).image : (state.thumbs || {}).video;
+    const preview = useThumb
+      ? `<img src="${thumb}" alt="${escapeHtml(file.name)}" loading="${index < 24 ? "eager" : "lazy"}" decoding="async">${isImage ? "" : '<span class="play-overlay">▶</span>'}`
+      : isImage
+        ? `<img src="${file.url}" alt="${escapeHtml(file.name)}" loading="${index < 24 ? "eager" : "lazy"}" decoding="async">`
+        : `<video data-src="${file.url}#t=0.1" muted preload="metadata" playsinline></video><span class="play-overlay">▶</span>`;
     const selected = state.selected.has(file.url);
     return `
       <article class="media-card${selected ? " is-selected" : ""}" data-media-url="${escapeHtml(file.url)}">
@@ -528,7 +533,7 @@ function holdPageScroll() {
   root.classList.add("scroll-hold");
   window.scrollTo(0, lightboxScrollY);
   window.clearTimeout(scrollHoldTimer);
-  scrollHoldTimer = window.setTimeout(() => root.classList.remove("scroll-hold"), 500);
+  scrollHoldTimer = window.setTimeout(() => root.classList.remove("scroll-hold"), 250);
 }
 
 // Libère les lecteurs vidéo de la grille pendant la visualisation : des dizaines de décodeurs ouverts
@@ -813,6 +818,7 @@ async function loadFiles() {
       sim: file.sim,
       }));
     state.simEngine = payload.similar_engine || {};
+    state.thumbs = payload.thumbs || {};
     const availableUrls = new Set(state.files.map((file) => file.url));
     state.selected = new Set([...state.selected].filter((url) => availableUrls.has(url)));
     const duplicateGroups = payload.duplicates || [];

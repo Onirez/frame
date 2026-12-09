@@ -494,6 +494,73 @@ def sim_attach(items: list[dict], paths: dict[str, Path]) -> None:
             sim_pending = 0
 
 
+# ---- Miniatures : petites images JPEG fabriquées une fois, au lieu de charger les fichiers originaux dans la grille ----
+THUMB_DIR = CONFIG_DIR / "thumbs"
+THUMB_SIZE = (480, 600)
+thumb_gate = threading.Semaphore(2)  # au plus 2 miniatures fabriquées en même temps
+
+
+def thumb_engine() -> dict:
+    return {"image": PILImage is not None, "video": bool(FFMPEG)}
+
+
+def resolve_media(raw: str) -> Path | None:
+    relative = unquote(urlparse(str(raw)).path).lstrip("/")
+    if relative.startswith("./"):
+        relative = relative[2:]
+    candidate = (DOWNLOAD_ROOT / relative).resolve()
+    try:
+        candidate.relative_to(DOWNLOAD_ROOT.resolve())
+    except ValueError:
+        return None
+    if candidate.suffix.lower() not in MEDIA_EXTENSIONS or not candidate.is_file():
+        return None
+    return candidate
+
+
+def make_thumbnail(path: Path) -> Path | None:
+    import subprocess
+    stat = path.stat()
+    key = hashlib.sha1(f"{path}|{stat.st_size}|{int(stat.st_mtime)}".encode("utf-8")).hexdigest()
+    target = THUMB_DIR / f"{key}.jpg"
+    if target.is_file():
+        return target
+    is_video = path.suffix.lower() in {".mp4", ".mov", ".webm"}
+    if is_video and not FFMPEG or not is_video and PILImage is None:
+        return None
+    THUMB_DIR.mkdir(parents=True, exist_ok=True)
+    temp = THUMB_DIR / f"{key}.{uuid.uuid4().hex[:6]}.tmp.jpg"
+    with thumb_gate:
+        if target.is_file():
+            return target
+        try:
+            if is_video:
+                for seek in ("0.5", "0"):  # un très court clip n'a pas d'image à 0,5 s
+                    subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", seek, "-i", str(path), "-frames:v", "1",
+                                    "-vf", f"scale={THUMB_SIZE[0]}:-2", "-q:v", "5", str(temp)], capture_output=True, timeout=120)
+                    if temp.is_file() and temp.stat().st_size > 0:
+                        break
+            else:
+                with PILImage.open(path) as image:
+                    image.draft("RGB", (THUMB_SIZE[0] * 2, THUMB_SIZE[1] * 2))
+                    if image.mode in {"RGBA", "LA", "P"}:
+                        image = image.convert("RGBA")
+                        base = PILImage.new("RGB", image.size, (255, 255, 255))
+                        base.paste(image, mask=image.getchannel("A"))
+                        image = base
+                    image = image.convert("RGB")
+                    image.thumbnail(THUMB_SIZE, PILImage.LANCZOS)
+                    image.save(temp, "JPEG", quality=80)
+            if temp.is_file() and temp.stat().st_size > 0:
+                os.replace(temp, target)
+                return target
+        except Exception:  # noqa: BLE001 - pas de miniature : le navigateur affichera l'original
+            logging.exception("Miniature impossible pour %s", path.name)
+        finally:
+            temp.unlink(missing_ok=True)
+    return None
+
+
 # ---- Archives : après une suppression, le ZIP du compte est reconstruit avec ce qui reste ----
 archive_lock = threading.Lock()
 archives_updating: set[str] = set()   # comptes dont le ZIP est en cours de reconstruction
@@ -1131,7 +1198,21 @@ class FrameHandler(SimpleHTTPRequestHandler):
             files, duplicates = list_files()
             with archive_lock:
                 updating = sorted(archives_updating)
-            json_response(self, {"files": files, "duplicates": duplicates, "archives_updating": updating, "archives_progress": {k: dict(v) for k, v in archives_progress.items()}, "similar_engine": sim_engine()})
+            json_response(self, {"files": files, "duplicates": duplicates, "archives_updating": updating, "archives_progress": {k: dict(v) for k, v in archives_progress.items()}, "similar_engine": sim_engine(), "thumbs": thumb_engine()})
+            return
+        if parsed.path == "/api/thumb":
+            media = resolve_media(parse_qs(parsed.query).get("u", [""])[0])
+            thumb = make_thumbnail(media) if media else None
+            if thumb is None:
+                json_response(self, {"message": "Pas de miniature."}, 404)
+                return
+            body = thumb.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+            self.end_headers()
+            self.wfile.write(body)
             return
         if parsed.path == "/api/status":
             job_id = parse_qs(parsed.query).get("id", [""])[0]
