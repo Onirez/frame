@@ -692,7 +692,7 @@ function rebuildSimilar() {
   const items = [];
   state.files.forEach((file) => {
     if (file.type !== "image" && file.type !== "video") return;
-    const entry = simCache[simKey(file)];
+    const entry = Array.isArray(file.sim) ? file.sim : simCache[simKey(file)];
     if (!Array.isArray(entry)) return;
     if (file.type === "image") items.push({ file, width: entry[1], height: entry[2], duration: 0, frames: [toWords(entry[0])] });
     else if (Array.isArray(entry[0])) items.push({ file, width: entry[1], height: entry[2], duration: entry[3], frames: entry[0].map((hex) => (hex ? toWords(hex) : null)) });
@@ -758,7 +758,7 @@ async function scanSimilar() {
   try {
     // Images d’abord, puis vidéos des plus légères aux plus lourdes.
     const todo = state.files
-      .filter((file) => (file.type === "image" || file.type === "video") && simCache[simKey(file)] === undefined)
+      .filter((file) => (file.type === "image" || file.type === "video") && !(state.simEngine || {})[file.type] && simCache[simKey(file)] === undefined)
       .sort((a, b) => (a.type === b.type ? a.size - b.size : a.type === "image" ? -1 : 1));
     for (let index = 0; index < todo.length; index += 1) {
       while (!$("#lightbox").hidden) await sleep(1000);
@@ -806,7 +806,9 @@ async function loadFiles() {
       duplicate_group: file.duplicate_group || "",
       duplicate_count: Number(file.duplicate_count || 0),
       duplicate_keep: Boolean(file.duplicate_keep),
+      sim: file.sim,
       }));
+    state.simEngine = payload.similar_engine || {};
     const availableUrls = new Set(state.files.map((file) => file.url));
     state.selected = new Set([...state.selected].filter((url) => availableUrls.has(url)));
     const duplicateGroups = payload.duplicates || [];
@@ -836,6 +838,7 @@ async function loadFiles() {
     renderArchives();
     // Après un nettoyage, le serveur reconstruit les ZIP en arrière-plan : on le dit et on actualise jusqu'à la fin.
     window.clearTimeout(loadFiles.archiveTimer);
+    if ((state.simEngine || {}).pending > 0) { window.clearTimeout(loadFiles.simTimer); loadFiles.simTimer = window.setTimeout(loadFiles, 5000); }
     if ((payload.archives_updating || []).length) {
       $("#archiveCount").textContent = "Mise à jour des archives…";
       loadFiles.archiveTimer = window.setTimeout(loadFiles, 3000);

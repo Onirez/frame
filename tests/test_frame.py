@@ -110,6 +110,31 @@ class ArchiveRefreshTest(unittest.TestCase):
         self.assertFalse(zip_path.exists())
 
 
+@unittest.skipIf(fs.PILImage is None, "Pillow non installé")
+class ServerSimilarTest(unittest.TestCase):
+    def test_server_fingerprints_match_for_resized_copy(self):
+        import time
+        from PIL import Image
+        folder = fs.DOWNLOAD_ROOT / "sim-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        image = Image.new("RGB", (400, 300))
+        pixels = image.load()
+        for y in range(300):
+            for x in range(400):
+                pixels[x, y] = ((x * y) % 255, (x * 3 + y) % 255, (y * 7) % 255)
+        image.save(folder / "one.png")
+        image.resize((200, 150)).save(folder / "two.jpg", quality=60)
+        sims = {}
+        for _ in range(60):
+            files, _groups = fs.list_files()
+            sims = {f["name"]: f.get("sim") for f in files if f["name"] in {"one.png", "two.jpg"}}
+            if all(sims.values()) and len(sims) == 2:
+                break
+            time.sleep(0.2)
+        distance = bin(int(sims["one.png"][0], 16) ^ int(sims["two.jpg"][0], 16)).count("1")
+        self.assertLessEqual(distance, 16)
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -316,7 +316,176 @@ def list_files() -> tuple[list[dict], list[dict]]:
             item["duplicate_count"] = duplicate_info[path]["count"]
             item["duplicate_keep"] = duplicate_info[path]["keep"]
         items.append(item)
+    sim_attach([i for i in items if i["type"] in {"image", "video"}], {relative_url(p): p for p in media_paths})
     return items, duplicate_groups
+
+
+# ---- Empreintes visuelles (images similaires) calculées par le serveur, en arrière-plan ----
+# Même principe que dans le navigateur (dHash 256 bits). Pillow est optionnel (images) ; ffmpeg l'est aussi (vidéos).
+try:
+    from PIL import Image as PILImage
+except ImportError:  # pas de Pillow : le navigateur fait l'analyse lui-même
+    PILImage = None
+FFMPEG = shutil.which("ffmpeg")
+FFPROBE = shutil.which("ffprobe")
+SIM_CACHE_PATH = COOKIE_PATH.parent / "similar_cache.json"
+sim_lock = threading.Lock()
+sim_cache: dict[str, object] = {}
+sim_loaded = False
+sim_running = False
+sim_pending = 0
+
+
+def sim_engine() -> dict:
+    return {"image": PILImage is not None, "video": PILImage is not None and bool(FFMPEG and FFPROBE), "pending": sim_pending}
+
+
+def sim_key(path: Path) -> str:
+    stat = path.stat()
+    return f"{relative_url(path)}|{stat.st_size}|{int(stat.st_mtime)}"
+
+
+def dhash_image(image) -> str | int:
+    """Empreinte 256 bits d'une image PIL ; 0 si elle est quasi unie."""
+    if image.mode in {"RGBA", "LA", "P"}:
+        image = image.convert("RGBA")
+        base = PILImage.new("RGB", image.size, (255, 255, 255))
+        base.paste(image, mask=image.getchannel("A"))
+        image = base
+    small = image.convert("RGB").resize((34, 32), PILImage.LANCZOS)
+    pixels = small.load()
+    gray = []
+    for y in range(16):
+        row = []
+        for x in range(17):
+            total = 0.0
+            for dy in range(2):
+                for dx in range(2):
+                    r, g, b = pixels[x * 2 + dx, y * 2 + dy]
+                    total += r * 0.299 + g * 0.587 + b * 0.114
+            row.append(total / 4)
+        gray.append(row)
+    flat = [value for row in gray for value in row]
+    mean = sum(flat) / len(flat)
+    if (sum((value - mean) ** 2 for value in flat) / len(flat)) ** 0.5 < 6:
+        return 0
+    bits = 0
+    for y in range(16):
+        for x in range(16):
+            if gray[y][x] < gray[y][x + 1]:
+                bits |= 1 << (y * 16 + x)
+    words = [(bits >> (32 * k)) & 0xFFFFFFFF for k in range(8)]
+    return "".join(f"{word:08x}" for word in words)
+
+
+def fingerprint_image(path: Path):
+    with PILImage.open(path) as image:
+        width, height = image.size
+        if not width or not height:
+            return 0
+        image.draft("RGB", (256, 256))
+        digest = dhash_image(image)
+    return [digest, width, height] if digest else 0
+
+
+def fingerprint_video(path: Path):
+    import io
+    import subprocess
+    probe = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
+                            "-of", "json", str(path)], capture_output=True, timeout=60, check=True)
+    info = json.loads(probe.stdout)
+    duration = float(info["format"]["duration"])
+    stream = info["streams"][0]
+    if duration <= 0:
+        return 0
+    frames = []
+    for part in (0.1, 0.5, 0.9):
+        out = subprocess.run([FFMPEG, "-v", "error", "-ss", f"{duration * part:.3f}", "-i", str(path), "-frames:v", "1",
+                              "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, timeout=120, check=True)
+        with PILImage.open(io.BytesIO(out.stdout)) as frame:
+            frames.append(dhash_image(frame))
+    if sum(1 for frame in frames if frame) < 2:
+        return 0
+    return [frames, int(stream["width"]), int(stream["height"]), round(duration, 1)]
+
+
+def sim_load() -> None:
+    global sim_loaded
+    if sim_loaded:
+        return
+    sim_loaded = True
+    try:
+        data = json.loads(SIM_CACHE_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            sim_cache.update(data)
+    except (OSError, ValueError):
+        pass
+
+
+def sim_save() -> None:
+    try:
+        SIM_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        temp = SIM_CACHE_PATH.with_suffix(".tmp")
+        temp.write_text(json.dumps(sim_cache), encoding="utf-8")
+        os.replace(temp, SIM_CACHE_PATH)
+    except OSError:
+        pass
+
+
+def sim_worker(todo: list[Path]) -> None:
+    global sim_running, sim_pending
+    try:
+        for index, path in enumerate(todo):
+            try:
+                is_video = path.suffix.lower() in {".mp4", ".mov", ".webm"}
+                key = sim_key(path)
+                value = fingerprint_video(path) if is_video else fingerprint_image(path)
+            except Exception:  # noqa: BLE001 - fichier illisible : on le marque pour ne pas réessayer en boucle
+                try:
+                    key, value = sim_key(path), 0
+                except OSError:
+                    continue
+            with sim_lock:
+                sim_cache[key] = value
+                sim_pending = max(0, len(todo) - index - 1)
+            if (index + 1) % 25 == 0:
+                sim_save()
+            time.sleep(0.02)  # laisse de la place au reste du serveur
+    finally:
+        with sim_lock:
+            sim_pending = 0
+            sim_running = False
+        sim_save()
+
+
+def sim_attach(items: list[dict], paths: dict[str, Path]) -> None:
+    """Ajoute l'empreinte connue à chaque média et lance l'analyse de ce qui manque."""
+    global sim_running, sim_pending
+    if PILImage is None:
+        return
+    engine = sim_engine()
+    with sim_lock:
+        sim_load()
+        todo = []
+        for item in items:
+            path = paths.get(item["url"])
+            if path is None or not engine.get(item["type"]):
+                continue
+            try:
+                key = sim_key(path)
+            except OSError:
+                continue
+            if key in sim_cache:
+                item["sim"] = sim_cache[key]
+            else:
+                todo.append(path)
+        todo.sort(key=lambda p: (p.suffix.lower() in {".mp4", ".mov", ".webm"}, p.stat().st_size))
+        if todo and not sim_running:
+            sim_running = True
+            sim_pending = len(todo)
+            threading.Thread(target=sim_worker, args=(todo,), daemon=True).start()
+        elif not todo and not sim_running:
+            sim_pending = 0
 
 
 # ---- Archives : après une suppression, le ZIP du compte est reconstruit avec ce qui reste ----
@@ -925,7 +1094,7 @@ class FrameHandler(SimpleHTTPRequestHandler):
             files, duplicates = list_files()
             with archive_lock:
                 updating = sorted(archives_updating)
-            json_response(self, {"files": files, "duplicates": duplicates, "archives_updating": updating})
+            json_response(self, {"files": files, "duplicates": duplicates, "archives_updating": updating, "similar_engine": sim_engine()})
             return
         if parsed.path == "/api/status":
             job_id = parse_qs(parsed.query).get("id", [""])[0]
