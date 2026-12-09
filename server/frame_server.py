@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 import zipfile
+from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -1040,6 +1041,37 @@ def track_stats(job_id: str, target: Path, stop: threading.Event) -> None:
         stop.wait(1.0)
 
 
+# Nom des médias : « <id du post>_<n°>_@<auteur>_<AAAA-MM-JJ>.ext ». L'identifiant reste en tête : le tri « plus récents »
+# et la détection de doublons le lisent. La date au format ISO se classe dans l'ordre alphabétique.
+MEDIA_FILENAME = "{tweet_id}_{num}_@{author[name]}_{date:%Y-%m-%d}.{extension}"
+LEGACY_NAME_RE = re.compile(r"^(\d{15,30})_(\d+)\.([A-Za-z0-9]+)$")
+TWITTER_EPOCH_MS = 1288834974657
+
+
+def snowflake_date(tweet_id: int) -> str:
+    return datetime.fromtimestamp(((tweet_id >> 22) + TWITTER_EPOCH_MS) / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+
+
+def adopt_legacy_names(folder: Path, owner: str) -> int:
+    """Renomme « <id>_<n>.ext » (ancien format) au nouveau format, d'après l'identifiant du post (la date y est encodée).
+    Sans cela, gallery-dl ne reconnaîtrait pas ces fichiers et les retélécharge tous. Un fichier déjà au nouveau nom reste intact."""
+    renamed = 0
+    for path in folder.iterdir() if folder.is_dir() else []:
+        match = LEGACY_NAME_RE.match(path.name)
+        if not match or not path.is_file() or path.suffix.lower() not in MEDIA_EXTENSIONS:
+            continue
+        tweet_id, number, extension = match.groups()
+        target = path.with_name(f"{tweet_id}_{number}_@{owner}_{snowflake_date(int(tweet_id))}.{extension}")
+        if target.exists():
+            continue
+        try:
+            path.rename(target)
+            renamed += 1
+        except OSError:
+            continue  # fichier utilisé : il sera simplement retéléchargé
+    return renamed
+
+
 def run_download(job_id: str, source: dict) -> None:
     kind = source["kind"]
     key = source["key"]
@@ -1049,12 +1081,15 @@ def run_download(job_id: str, source: dict) -> None:
         with download_lock:
             cookies = load_cookies()
             target.mkdir(parents=True, exist_ok=True)
+            if kind == "account":
+                adopt_legacy_names(target, key)
             from gallery_dl import config, job
 
             config.clear()
             config.set(("extractor", "twitter"), "cookies", cookies)
             config.set(("extractor", "twitter"), "cookies-update", False)
             config.set(("extractor", "twitter"), "directory", ())
+            config.set(("extractor", "twitter"), "filename", MEDIA_FILENAME)
             config.set(("extractor", "twitter"), "retweets", True)
             config.set(("extractor", "twitter"), "quoted", False)
             config.set(("extractor", "twitter"), "size", "orig")

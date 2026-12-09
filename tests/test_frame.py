@@ -318,6 +318,36 @@ class ThumbnailTest(unittest.TestCase):
         self.assertGreater(thumb.stat().st_size, 0)
 
 
+class MediaNamingTest(unittest.TestCase):
+    def test_filename_template_keeps_id_first_and_is_filesystem_safe(self):
+        from datetime import datetime, timezone
+        from gallery_dl import formatter
+        name = formatter.parse(fs.MEDIA_FILENAME).format_map({
+            "tweet_id": 2130270043657449625, "num": 2, "author": {"name": "some_user"},
+            "date": datetime(2026, 1, 1, 23, 59, tzinfo=timezone.utc), "extension": "jpg"})
+        self.assertEqual(name, "2130270043657449625_2_@some_user_2026-01-01.jpg")
+        self.assertTrue(name.startswith("2130270043657449625"))
+        self.assertFalse(set('/\\:*?"<>|') & set(name))
+
+    def test_legacy_names_are_adopted_without_touching_others(self):
+        folder = fs.DOWNLOAD_ROOT / "adopt-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        old = folder / "2130270043657449625_1.mp4"
+        new_style = folder / "2130270043657449626_1_@adopt_2026-12-08.png"
+        other = folder / "notes.txt"
+        for path in (old, new_style, other):
+            path.write_bytes(b"x")
+        self.assertEqual(fs.adopt_legacy_names(folder, "adopt"), 1)
+        self.assertFalse(old.exists())
+        self.assertTrue((folder / "2130270043657449625_1_@adopt_2026-12-08.mp4").exists())
+        self.assertTrue(new_style.exists() and other.exists())
+        self.assertEqual(fs.adopt_legacy_names(folder, "adopt"), 0)  # idempotent
+
+    def test_post_id_sorting_still_reads_the_leading_id(self):
+        import re
+        self.assertEqual(re.match(r"^(\d{5,30})", "2130270043657449625_1_@u_2026-01-01.mp4").group(1), "2130270043657449625")
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
