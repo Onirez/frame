@@ -531,7 +531,10 @@ def rebuild_archive(owner: str) -> None:
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
             archives_progress[owner] = {"done": 0, "total": len(media)}
             for index, path in enumerate(media, 1):
-                archive.write(path, arcname=path.name)
+                try:
+                    archive.write(path, arcname=path.name)
+                except FileNotFoundError:
+                    pass  # supprimé pendant la reconstruction : une nouvelle passe suit (archives_dirty)
                 archives_progress[owner]["done"] = index
         for attempt in range(6):  # un téléchargement du ZIP en cours peut le verrouiller un instant (Windows)
             try:

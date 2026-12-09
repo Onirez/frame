@@ -110,6 +110,30 @@ class ArchiveRefreshTest(unittest.TestCase):
         self.assertFalse(zip_path.exists())
 
 
+    def test_rebuild_survives_file_deleted_midway(self):
+        import zipfile
+        folder = fs.DOWNLOAD_ROOT / "gone-media"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "a.png").write_bytes(b"a" * 50)
+        (folder / "b.png").write_bytes(b"b" * 50)
+        zip_path = fs.DOWNLOAD_ROOT / "gone-media.zip"
+        zip_path.write_bytes(b"")
+        real_rglob = type(folder).rglob
+        listed = []
+        def fake(self, pattern):
+            result = list(real_rglob(self, pattern))
+            listed.extend(result)
+            (folder / "b.png").unlink(missing_ok=True)  # disparaît après le listage
+            return result
+        type(folder).rglob = fake
+        try:
+            fs.rebuild_archive("gone")
+        finally:
+            type(folder).rglob = real_rglob
+        with zipfile.ZipFile(zip_path) as z:
+            self.assertEqual(z.namelist(), ["a.png"])
+
+
 @unittest.skipIf(fs.PILImage is None, "Pillow non installé")
 class ServerSimilarTest(unittest.TestCase):
     def test_server_fingerprints_match_for_resized_copy(self):
