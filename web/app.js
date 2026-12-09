@@ -207,19 +207,21 @@ function attachVideo(video) {
 
 // Garde une petite image de la miniature : quand les lecteurs vidéo sont libérés (visualisateur ouvert),
 // la carte garde son image au lieu de devenir noire.
+function capturePosterNow(video) {
+  try {
+    if (video.poster || !video.videoWidth || !video.videoHeight || video.readyState < 2) return;
+    const width = 360;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = Math.max(1, Math.round(width * video.videoHeight / video.videoWidth));
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    video.poster = canvas.toDataURL("image/jpeg", 0.7);
+  } catch (error) { /* pas de poster : la carte restera sombre pendant la visualisation */ }
+}
+
 function captureVideoPoster(video) {
   const idle = window.requestIdleCallback || ((fn) => window.setTimeout(fn, 300));
-  idle(() => {
-    try {
-      if (video.poster || !video.videoWidth || !video.videoHeight) return;
-      const width = 360;
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = Math.max(1, Math.round(width * video.videoHeight / video.videoWidth));
-      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-      video.poster = canvas.toDataURL("image/jpeg", 0.7);
-    } catch (error) { /* pas de poster : la carte restera sombre pendant la visualisation */ }
-  });
+  idle(() => capturePosterNow(video));
 }
 
 function lazyLoadVideos() {
@@ -538,6 +540,7 @@ function releaseGridVideos() {
   $("#mediaGrid").querySelectorAll("video").forEach((video) => {
     const src = video.getAttribute("src");
     if (!src) return;
+    capturePosterNow(video); // miniature gardée avant de libérer le lecteur : pas de carte noire, pas de rechargement à la fermeture
     video.dataset.src = src;
     video.pause();
     video.removeAttribute("src");
